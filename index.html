@@ -51,8 +51,20 @@
         </button>
 
         <div class="controls">
+          <div class="ctl" role="group" aria-labelledby="ctlMap" id="todayCtl">
+            <span class="ctl-l" id="ctlMap">Today's map</span>
+            <div>
+              <div class="ctl-c">
+                <button class="chip" data-map="satellite" aria-pressed="true">Satellite</button>
+                <button class="chip" data-map="biomes" aria-pressed="false">Biomes</button>
+                <button class="chip" data-map="relief" aria-pressed="false">Relief</button>
+                <button class="chip tog" id="togBounds" aria-pressed="false">Plate boundaries</button>
+              </div>
+              <p class="map-note" id="todayNote"></p>
+            </div>
+          </div>
           <div class="ctl" role="group" aria-labelledby="ctlKey">
-            <span class="ctl-l" id="ctlKey">Land colours</span>
+            <span class="ctl-l" id="ctlKey">Colours</span>
             <ul class="terrain-key" id="terrainKey"></ul>
           </div>
           <div class="ctl" role="group" aria-labelledby="ctlTurn">
@@ -60,6 +72,7 @@
             <div class="ctl-c">
               <button class="chip" data-view="-30,-60">South pole</button>
               <button class="chip" data-view="0,55">North pole</button>
+              <button class="chip" data-view="95,28">Asia</button>
               <button class="chip" data-view="-30,10">Atlantic</button>
               <button class="chip" data-view="170,0">Pacific</button>
             </div>
@@ -92,7 +105,7 @@
   </div>
 
   <footer class="foot" data-gloss>
-    Timeline colours follow the international geological timescale. Positions are schematic. Plate reconstructions before about 200 million years ago are
+    Timeline colours follow the international geological timescale. Today's globe is drawn from satellite and survey data. Positions in the past are schematic. Plate reconstructions before about 200 million years ago are
     reconstructed from palaeomagnetism and rock matching, and different research groups draw them
     differently. The arrangement here follows the broad consensus among them.
   </footer>
@@ -111,11 +124,16 @@
     <p>Land is coloured by what grew on it. Before the Devonian the only land plants were small
     relatives of liverworts and the first simple stemmed plants, so the land is drawn as bare rock.
     From the Devonian on, the colours follow climate belts fixed to the globe, so a continent changes
-    colour as it drifts from one latitude to another. Today's globe shows actual forests, deserts,
-    rivers and lakes. Red-brown patches mark ground that the rocks themselves show was arid, such as
+    colour as it drifts from one latitude to another. Red-brown patches mark ground that the rocks themselves show was arid, such as
     the Old Red Sandstone continent, whatever belt it sat in. Mountain ranges appear in the period
     that raised them, and pale blue patches are shallow seas that flooded a continent's interior.
     All of it is schematic.</p>
+    <p>Today's globe is different. It is drawn from measurements, with its real coastlines, and you can
+    dress it in NASA satellite imagery, a map of natural vegetation, or a map of land height and sea
+    depth. Plate boundaries can be laid over any of them. When you step back in time, the real map gives
+    way to the ten simplified plates that the rest of the timeline moves around, so small pieces of land
+    such as Japan and Indonesia leave the picture.</p>
+    <p class="src" data-src="516,517,518,519,520"></p>
     <p>Labels in capitals give the name a continent had at the time, and labels in italics name the
     oceans of the time. Small labels beginning with "now" mark ground you would recognise today:
     in the Permian, "now the Appalachian Mts." sits in the middle of Pangaea.</p>
@@ -153,10 +171,13 @@
 
 <script src="js/geometry.js"></script>
 <script src="js/data.js"></script>
+<script src="js/today.js"></script>
+<script src="js/today-shapes.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/animals.js"></script>
 <script src="js/glossary.js"></script>
 <script src="js/sources.js"></script>
+<script src="js/earth.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

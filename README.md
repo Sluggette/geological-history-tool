@@ -23,14 +23,18 @@ and no runtime dependencies beyond two Google Fonts, and runs from a folder on d
   the Devonian on, the colours follow climate belts fixed to the globe, so a continent changes
   colour as it drifts from one latitude to another. Where the rocks show a region was arid
   whatever its latitude, as with the Old Red Sandstone continent, it is painted red-brown and
-  the key labels it "Arid, from the rock record". Today's globe shows actual forests, deserts,
-  tundra, ice, rivers and lakes. Mountain ranges appear in the period that raised them, and
+  the key labels it "Arid, from the rock record". Mountain ranges appear in the period that raised them, and
   pale blue patches are shallow seas over a continent's interior. A key under the globe names
   the colours in use.
+- **Today's globe.** The present is drawn from measurements instead of the ten plates, with its real
+  coastlines. It has three maps: NASA satellite imagery, natural vegetation (biomes), and land height
+  with sea depth. Plate boundaries can be laid over any of them. Its places are listed by region, its
+  comparisons carry a small table of figures, and each one writes out its papers under
+  "Read the research".
 - **Zoom.** Use the + and − buttons or keys, pinch on a touch screen or trackpad, or double-click.
   The plain scroll wheel is left to the page. Zooming in makes room for more landmark names.
 - **The timeline** runs down the left of the globe, youngest at the top like a rock column.
-- **Sites.** About fifty clickable places, each with a then/now panel.
+- **Sites.** More than seventy clickable places, each with a then/now panel.
 - **Animals.** Six to ten animals for each period, spread across sea, fresh water, land and
   air, each with a size comparison, why it matters, and a fossil locality pinned to its plate.
   Clicking one turns the globe to that locality and pulses it. An animal that a site already
@@ -77,7 +81,12 @@ index.html          page structure
 css/globe.css       all styles
 js/geometry.js      spherical maths, plate outlines (PLATES), icon drawings (ICONS)
 js/data.js          PERIODS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS: all content
-js/terrain.js       BIOMES, BELTS, LANDCOVER, RIVERS, LAKES, RANGES, SEAS: what colours the land
+js/today.js         TODAY_VIEWS, TODAY_SITES, TODAY_COMPARISONS, TODAY_LANDMARKS: content for the present only
+js/today-shapes.js  COAST, BOUNDARIES: today's coastline and plate boundaries (generated)
+js/earth.js         EARTH: draws today's globe from imagery, with WebGL 2 or without
+img/today/          the three map images, as scripts holding data URIs (generated)
+tools/build-textures.py   makes the two generated items above from public data
+js/terrain.js       BIOMES, BELTS, ARID_OVERRIDES, RANGES, SEAS: what colours the land in the past
 js/animals.js       ANIMALS: the animals of each period
 js/glossary.js      GLOSSARY: the terms defined in place
 js/sources.js       SOURCES: every reference, numbered; SILHOUETTES: image credits
@@ -174,11 +183,24 @@ are always placed first. `npm test` checks that every ocean label sits over open
 BELTS.per = [[-90, -38, "forestC"], [-38, -8, "desert"], ...]   // south to north, no gaps
 ARID_OVERRIDES.dev = [{ plate:"EUR", name:"...", source:"Old Red Sandstone ...", pts:[...] }]
                                                                   // arid whatever the belt; `source` names the evidence
-{ plate:"SAM", biome:"forestT", pts:[[-78,2],[-70,8], ...] }      // LANDCOVER, today only
-{ plate:"AFR", name:"Nile", pts:[[33,0.5],[31.5,6], ...] }        // RIVERS and LAKES, today only
 { plate:"SIB", name:"Urals", from:"per", pts:[...] }              // RANGES; optional to:"jur"
 SEAS.cre = [{ plate:"NAM", name:"Western Interior Seaway", pts:[...] }]
 ```
+
+None of this applies to today, which is drawn by `js/earth.js`.
+
+### Today
+
+Sites, comparisons and labels for the present go in `js/today.js`. A site there also has a `region`
+from `REGIONS`. A comparison can have a table, with one column for each of its places in order:
+
+```js
+table:{ cols:["Tibet","Altiplano"], rows:[["Average height", "5,023 m", "3,650 m"], ...] }
+```
+
+The map images are built once and committed. To change them, follow the notes at the top of
+`tools/build-textures.py`. They are stored as data URIs because a page opened from a folder may not
+read the pixels of an image file beside it.
 
 ### An animal
 
@@ -285,12 +307,15 @@ camera moves are instant, and the location pulse is a static ring.
 
 ## Caveats
 
-- Coastlines are modern ones. Real coastlines of the past sat far inland of these
+- In every period but today, coastlines are simplified modern ones. Real coastlines of the past sat far inland of these
   edges, because shallow seas flooded most continental interiors for much of the time.
 - Ten plates stand in for a much more complicated picture. Britain rides with Europe
   although Scotland began on Laurentia. New Zealand, Tasmania and New Guinea ride on
   the Australian plate and Puerto Rico on the North American plate, and none of them
   has an outline.
+- The satellite map leaves out floating sea ice. Beyond 85 degrees north the sea floor is smoothed,
+  because the elevation tiles stop there.
+- Biomes are the natural vegetation of a region, so farmland and cities do not appear.
 - Each period is shown at a single moment (for example the Carboniferous at 310 Ma),
   so a rock unit from early or late in a period is shown on a globe that is some
   tens of millions of years off.
@@ -302,14 +327,18 @@ camera moves are instant, and the location pulse is a static ring.
   belts in a few regions where the rock record is clear, and only there. Ancient rivers are not drawn,
   because their courses are mostly unknown. Shallow seas are rough outlines of the
   best-known ones, and many others are left out.
-- The coastlines are simple polygons, and zooming in shows it.
+- The coastlines of the past are simple polygons, and zooming in shows it. They leave out Japan,
+  Indonesia, the Philippines, Iran, Turkey and much of central Asia, which today's globe includes.
 
 ## Credits
 
 Concept, research and text by Julia Tetrud. Period colours are those of the
 International Commission on Stratigraphy's International Chronostratigraphic Chart.
 Typefaces are Newsreader and IBM Plex Sans, served by Google Fonts under the SIL Open
-Font License. The refactor into a repository and the Comparisons and Layers features
+Font License. Satellite imagery is NASA Earth Observatory's Blue Marble Next Generation (Stöckli et al. 2005). Biomes are
+from Ecoregions 2017 (Dinerstein et al. 2017, CC BY 4.0). Sea depth is from ETOPO1 and land height from the
+Terrain Tiles on AWS. Plate boundaries are from Bird (2003), digitised by Hugo Ahlenius, Nordpil (ODC-By 1.0).
+Coastlines, rivers and lakes are from Natural Earth (public domain). The refactor into a repository and the Comparisons and Layers features
 were built with Claude Code.
 
 ## Licence

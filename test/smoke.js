@@ -42,7 +42,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 (async function(){
   console.log("page" + (reducedMotion ? " (prefers-reduced-motion)" : ""));
-  ok(srcs.join() === "js/geometry.js,js/data.js,js/terrain.js,js/animals.js,js/glossary.js,js/sources.js,js/app.js", "scripts load in order: " + srcs.join(", "));
+  ok(srcs.join() === "js/geometry.js,js/data.js,js/today.js,js/today-shapes.js,js/terrain.js,js/animals.js,js/glossary.js,js/sources.js,js/earth.js,js/app.js", "scripts load in order: " + srcs.join(", "));
   ok(doc.querySelector('link[href="css/globe.css"]') !== null, "stylesheet is linked");
   ok(!/type=["']module["']/.test(html), "no ES modules, so the page runs from file://");
   for (const src of srcs) run(fs.readFileSync(path.join(root, src), "utf8"));
@@ -68,7 +68,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
      "column layers reference real periods and carry env, age and thickness");
   /* house voice (see SKILL.md): no exclamation marks, no dashes used as punctuation,
      no "not just / not merely" antithesis, none of the stock vocabulary            */
-  const prose = run("JSON.stringify([PERIODS.map(p => [p.headline, p.body, p.facts, p.strata, p.sites.map(s => [s.title, s.sub, s.body, s.then, s.now])]), COMPARE_GROUPS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS])") +
+  const prose = run("JSON.stringify([PERIODS.map(p => [p.headline, p.body, p.facts, p.strata, p.sites.map(s => [s.title, s.sub, s.body, s.then, s.now])]), COMPARE_GROUPS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS, TODAY_VIEWS, TODAY_LANDMARKS])") +
     doc.body.textContent;
   ok(!/!/.test(prose), "no exclamation marks in the copy");
   ok(!/\u2014| \u2013 | - /.test(prose), "no em dashes, spaced en dashes or spaced hyphens in the copy");
@@ -83,6 +83,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const bad = paths.filter(p => /NaN|Infinity/.test(p.getAttribute("d") || ""));
     return { n: paths.length, drawn: drawn.length, bad: bad.length };
   };
+  run("setPeriod(PERIODS.findIndex(p => p.id === 'pgn'), true); tMix = 1; draw();");   // the ten plates are drawn in the past only
   let land = landOK();
   ok(land.n === 13 && land.drawn >= 4 && land.bad === 0, "land paths have geometry (" + land.drawn + " of " + land.n + " rings visible)");
   ok(doc.querySelectorAll("#gMark g.mk").length === run("PERIODS[idx].sites.length"), "markers exist for the current period");
@@ -92,7 +93,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     run("setPeriod(" + i + ", true); tMix = 1; draw();");
     land = landOK();
     const marks = doc.querySelectorAll("#gMark g.mk").length;
-    if (land.bad || land.drawn < 2 || marks !== run("PERIODS[idx].sites.length")){
+    if (land.bad || (ids[i] !== "now" && land.drawn < 2) || marks !== run("PERIODS[idx].sites.length")){
       allGood = false; console.log("        problem in " + ids[i], land, marks);
     }
   }
@@ -105,11 +106,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
           BELTS[k][BELTS[k].length - 1][1] === 90 &&
           BELTS[k].every((b, i, all) => BIOMES[b[2]] && b[0] < b[1] && (!i || all[i - 1][1] === b[0])))`),
      "climate belts run pole to pole without gaps and use known biomes");
-  ok(run(`LANDCOVER.every(c => PLATES[c.plate] && BIOMES[c.biome] && (c.whole || c.pts.length > 2)) &&
-          RIVERS.concat(LAKES).every(r => PLATES[r.plate] && r.pts.length > 1) &&
-          RANGES.every(m => PLATES[m.plate] && PERIODS.some(p => p.id === m.from) && (!m.to || PERIODS.some(p => p.id === m.to))) &&
+  ok(run(`RANGES.every(m => PLATES[m.plate] && PERIODS.some(p => p.id === m.from) && (!m.to || PERIODS.some(p => p.id === m.to))) &&
           Object.keys(SEAS).every(k => PERIODS.some(p => p.id === k) && SEAS[k].every(s => PLATES[s.plate]))`),
-     "land cover, rivers, ranges and seas reference real plates and periods");
+     "ranges and seas reference real plates and periods");
   ok(run(`Object.keys(ARID_OVERRIDES).every(k => BELTS[k] && ARID_OVERRIDES[k].every(o =>
           PLATES[o.plate] && o.pts.length > 2 && o.name && o.source))`),
      "arid overrides belong to belt periods, reference real plates and name their evidence");
@@ -124,18 +123,47 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   for (let i = 0; i < ids.length; i++){
     run("setPeriod(" + i + ", true); tMix = 1; draw();");
     const ds = [...doc.querySelectorAll("#gTerrain path")].map(p => p.getAttribute("d") || "");
+    if (ids[i] === "now") continue;                  // drawn by js/earth.js, checked below
     const want = ids[i] === "cam" ? 1 : 3;          // the Cambrian has only its shallow seas
     if (ds.length < want || ds.some(d => /NaN/.test(d)) || !doc.querySelectorAll("#terrainKey li").length){
       terrainOK = false; console.log("        terrain problem in " + ids[i], ds.length);
     }
   }
-  ok(terrainOK, "every period draws terrain and a colour key");
+  ok(terrainOK, "every past period draws terrain and a colour key");
   ok(doc.querySelectorAll("#landClip path").length === 13 && doc.getElementById("gTerrain").getAttribute("clip-path") === "url(#landClip)", "terrain is clipped to the coastline");
   run("setPeriod(" + ids.indexOf("now") + ", true); tMix = 1; draw();");
-  ok([...doc.querySelectorAll("#terrainKey li")].some(li => /Rivers/.test(li.textContent)), "today's key lists rivers");
+  /* jsdom has no canvas, so this is also the fallback a browser without one would show */
+  ok((doc.getElementById("gToday").getAttribute("d") || "").length > 5000 && !/NaN/.test(doc.getElementById("gToday").getAttribute("d")) &&
+     doc.getElementById("gLand").style.display === "none", "today draws the real coastline in place of the ten plates");
+  /* the reason this map exists: every one of these was open water before */
+  const dry = run(`(function(){
+    const on = (lon, lat) => COAST.some(a => {
+      let c = false;
+      for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2)
+        if ((a[i+1] > lat) !== (a[j+1] > lat) && lon < (a[j] - a[i]) * (lat - a[i+1]) / (a[j+1] - a[i+1]) + a[i]) c = !c;
+      return c;
+    });
+    return [["Japan",138,36],["Korea",128,36.5],["Philippines",121,16],["Borneo",114,1],["Sumatra",102,-1],["Java",110,-7.3],
+            ["Sulawesi",120,-3],["Sri Lanka",80.8,7.5],["Iran",54,33],["Turkey",33,39],["Kazakhstan",67,47],["Afghanistan",66,34],
+            ["Malaysia",102,4],["Taiwan",121,23.8],["Kamchatka",159,55],["New Guinea",142,-6],["New Zealand",171,-43.5]]
+      .filter(p => !on(p[1], p[2])).map(p => p[0]).join(", ");
+  })()`);
+  ok(dry === "", "Asia and its islands are all on the map" + (dry ? ": missing " + dry : ""));
+  ok(!doc.getElementById("todayCtl").hidden && doc.querySelectorAll("#todayCtl [data-map]").length === run("TODAY_VIEWS.length"), "today offers its maps");
+  for (const id of run("TODAY_VIEWS.map(v => v.id)")){
+    click(doc.querySelector('[data-map="' + id + '"]'));
+    ok(doc.querySelectorAll("#terrainKey li").length === run("TODAY_VIEWS.find(v => v.id === '" + id + "').key.length") &&
+       doc.querySelector("#todayNote a[href^='sources.html#s']") && fs.existsSync(path.join(root, "img/today", id + ".js")),
+       "the " + id + " map has its image, a key and sources");
+  }
+  click(doc.querySelector('[data-map="satellite"]'));
+  click(doc.getElementById("togBounds")); run("draw();");
+  ok([...doc.querySelectorAll("#gBound path")].every(p => p.getAttribute("d").length > 100 && !/NaN/.test(p.getAttribute("d"))) &&
+     /colliding/.test(doc.getElementById("terrainKey").textContent), "plate boundaries draw and are named in the key");
+  click(doc.getElementById("togBounds"));
   run("setPeriod(" + ids.indexOf("per") + ", true); tMix = 1; draw();");
-  ok(![...doc.querySelectorAll("#terrainKey li")].some(li => /Rivers/.test(li.textContent)) &&
-     [...doc.querySelectorAll("#terrainKey li")].some(li => /Desert/.test(li.textContent)), "the Permian key lists desert and no rivers");
+  ok(![...doc.querySelectorAll("#terrainKey li")].some(li => /Satellite|ocean floor/.test(li.textContent)) && doc.getElementById("todayCtl").hidden &&
+     [...doc.querySelectorAll("#terrainKey li")].some(li => /Desert/.test(li.textContent)), "the Permian key lists desert, and today's maps are put away");
   click(doc.getElementById("togTerrain"));
   run("draw();");
   ok(doc.getElementById("gTerrain").style.display === "none" && doc.getElementById("terrainKey").hidden, "Terrain toggle hides the colouring and its key");
@@ -199,7 +227,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(panel.querySelector(".p-head") && panel.querySelectorAll(".site-btn").length > 0, "period overview renders");
   const facts = [...panel.querySelectorAll(".facts .k")].map(n => n.textContent);
   ok(facts[facts.length - 1] === "Rock record", "facts list ends with Rock record");
+  ok(run("PERIODS[NOW].sites.every(s => REGIONS.includes(s.region) && s.sources.length)") && panel.querySelectorAll(".region").length === run("REGIONS.length") &&
+     panel.querySelectorAll(".site-btn").length === run("PERIODS[NOW].sites.length"), "today lists " + run("PERIODS[NOW].sites.length") + " places by region, each with sources");
   click(panel.querySelector(".site-btn"));
+  ok(panel.querySelectorAll(".reading li a[href^='https:']").length === run("PERIODS[NOW].sites[0].sources.length") && /In the past/.test(panel.textContent),
+     "a place today lists its papers in full");
   ok(panel.querySelector(".thennow") && run("mode") === "site", "site detail renders with then/now");
   click(panel.querySelector(".back"));
   ok(run("mode") === "period", "back returns to the overview");
@@ -227,6 +259,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(run("mode") === "compare" && doc.getElementById("modeCompare").getAttribute("aria-pressed") === "true", "Comparisons chip opens the mode");
   ok(panel.querySelectorAll(".grp-title").length === 2, "two groups");
   ok(panel.querySelectorAll(".cmp").length === run("COMPARISONS.length"), "all " + run("COMPARISONS.length") + " comparisons listed");
+  ok(run("COMPARISONS.filter(c => c.table).every(c => c.table.cols.length === c.places.length && c.table.rows.every(r => r.length === c.places.length + 1))") &&
+     panel.querySelectorAll(".cmp-table").length === run("TODAY_COMPARISONS.length"), "comparison tables have a figure for every place");
   click(panel.querySelector('.cmp[data-id="mesosaurus"] .go'));
   ok(run("PERIODS[idx].id") === "per", "Mesosaurus switches the globe to the Permian");
   run("tMix = 1; draw();");

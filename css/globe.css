@@ -95,7 +95,8 @@ body::before{
   border-radius:var(--radius);
   overflow:hidden;
 }
-#globe{display:block; width:100%; height:auto; touch-action:none; cursor:grab;}
+#earth{position:absolute; pointer-events:none;}
+#globe{position:relative; display:block; width:100%; height:auto; touch-action:none; cursor:grab;}
 #globe.dragging{cursor:grabbing;}
 #globe:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
 
@@ -523,3 +524,25 @@ a.chip{text-decoration:none; display:inline-block;}
 @media (prefers-reduced-motion: reduce){
   *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
 }
+
+/* ---------- today: maps, regions, figures and reading ---------- */
+.map-note{font-size:12.5px; line-height:1.45; color:var(--text-dim); margin:8px 0 1px;}
+.map-note b{font-weight:500; color:var(--text);}
+.map-note a{color:var(--text-dim); text-decoration:none; border-bottom:1px solid var(--line);}
+.map-note a:hover{color:var(--text); border-bottom-color:var(--accent);}
+.chip:disabled{opacity:.4; cursor:default;}
+.region{font:inherit; font-size:14px; font-weight:500; margin:18px 0 2px; color:var(--text);}
+.cmp-table{overflow-x:auto; margin:0 0 12px;}
+.cmp-table table{table-layout:fixed; width:100%; border-collapse:collapse; font-size:13px; line-height:1.4;}
+.cmp-table th, .cmp-table td{text-align:left; vertical-align:top; padding:6px 10px 6px 0; border-bottom:1px solid var(--line-soft); font-weight:400;}
+.cmp-table thead th{color:var(--text); font-weight:500;}
+.cmp-table tbody th{color:var(--text-faint); font-size:12.5px;}
+.cmp-table thead td{width:24%;}
+.cmp-table td{color:#C4D2DC;}
+.reading{margin:10px 0 0; font-size:12.5px;}
+.reading summary{cursor:pointer; color:var(--text-dim);}
+.reading summary:hover{color:var(--text);}
+.reading summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.reading ul{margin:8px 0 0; padding:0; list-style:none; line-height:1.5; color:var(--text-dim);}
+.reading li{padding:6px 0; border-top:1px solid var(--line-soft); overflow-wrap:anywhere;}
+.reading a{color:var(--text); text-decoration-color:var(--text-faint); text-underline-offset:3px;}

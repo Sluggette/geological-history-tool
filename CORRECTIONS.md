@@ -537,6 +537,13 @@ Claims taken out because no source at the first two tiers supported them.
   Wellman et al. 2003: land-plant spores from 475 Ma (mid-Ordovician), plant fragments with liverwort affinities, and the first megafossils in the Late Silurian at 425 Ma.  
   Source: Wellman, C. H. 2003
 
+## Today's globe, December 2026
+
+- **The present map.** The present was drawn from the ten simplified plates, which have no outline for Japan, Korea, Indonesia, the Philippines, Sri Lanka, Iran, Turkey, Afghanistan or Kazakhstan, so all of them showed as open water. It is now drawn from satellite and survey data.
+- **js/terrain.js / LANDCOVER, RIVERS, LAKES** and the ranges marked `from:"now"` were removed. They were hand-drawn approximations, and Ecoregions 2017, Natural Earth and measured heights replace them.
+- **Site panels for today** said "0 million years ago" above the first picture. They now say "In the past".
+- **How the new claims were checked.** Most were read in the paper's abstract, and some in the full text. For Norell et al. 1995 (527), Simons et al. 2011 (529), Sigmundsson et al. 2020 (548) and Huang et al. 2015 (551), only the publication record or a one-line summary was readable; 527, 529 and 548 sit beside another source for the same point, and 551 is the only source for Yellowstone's plume and magma bodies.
+
 ## Still unsettled
 
 These were checked but could not be settled, because the research ran out of its web-search budget or because the source sits behind a paywall with no readable abstract. They are listed here rather than quietly left alone.
