@@ -226,6 +226,19 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
      "every site and animal has a position in its own period");
   ok(run("[[139,36],[110,-7],[53,33],[33,39],[67,47],[121,24]].every(p => { const v = MOTION.where({lon:p[0], lat:p[1]}, 0); return Math.abs(lonLat(v)[0] - p[0]) < .1; })"), "today the crust sits at home");
   ok(run("Math.abs(lonLat(MOTION.where({lon:-74, lat:40.7}, -250))[0] - lonLat(MOTION.where({lon:-7, lat:32}, -250))[0]) < 40"), "in the future globe the Atlantic has closed");
+  /* the model steps every ten million years; the smoothing between steps must leave each period where the model puts it */
+  const steady = run(`(function(){
+    const W = [[-98,45],[20,5],[78,20],[134,-25],[110,28]].map(p => ({ lon:p[0], lat:p[1] })), ages = PERIODS.map(p => p.ma);
+    const gap = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]) / D;
+    const held = ages.map(a => W.map(w => MOTION.where(w, a)));
+    MOTION.holdAt([]);
+    const shift = Math.max(...ages.map((a, i) => Math.max(...W.map((w, k) => gap(MOTION.where(w, a), held[i][k])))));
+    MOTION.holdAt(ages);
+    let back = 0; for (const a of [0, 33, 120, 415, 510]) back = Math.max(back, Math.abs(MOTION.ageAfter(MOTION.travelled(a)) - a));
+    return [shift, back];
+  })()`);
+  ok(steady[0] < .01, "smoothing leaves every period exactly where the model puts it");
+  ok(steady[1] < .01, "the pacing of a trip leads back to the same age");
   const bodyOf = (pid, title) => run("PERIODS.find(p => p.id === " + JSON.stringify(pid) +
     ").sites.find(s => s.title === " + JSON.stringify(title) + ").body");
   const rhynie = bodyOf("dev", "Rhynie chert");
@@ -251,6 +264,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     const want = run("STORIES.find(s => s.id === " + JSON.stringify(id) + ").sources.length");
     if (pnl.querySelectorAll(".reading li a[href^='https:']").length < want || !/argued|debate|uncertain|less certain|range|correlation|finds|forecast|team|disputed|model/i.test(pnl.textContent)){ storiesOK = false; console.log("        story problem: " + id); }
   }
+  run("renderStory('coal')"); click(pnl.querySelector(".steps .go")); run("tMix = 1; age = ageTo; draw();");
+  const spot = run("highlights.map(h => { const s = project(MOTION.where(h.place, 310)); return !s[2] || h.g.getAttribute('transform') === 'translate(' + s[0].toFixed(1) + ',' + s[1].toFixed(1) + ')'; })");
+  ok(spot.length === 3 && spot.every(Boolean), "highlighted places are drawn on the ground they belong to");
   ok(storiesOK, "every story opens, lists its papers and says how sure it is");
   ok(run("STORIES.every(s => s.sources.length && s.sure && s.body.length && (s.extinctions || s.steps.every(t => isFinite(t.age) && t.places.length)))"), "every story has text, steps, sources and a note on certainty");
   ok(run("SOURCES.filter(s => s.lang).length") >= 9, run("SOURCES.filter(s => s.lang).length") + " sources in languages other than English say so");

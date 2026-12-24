@@ -7,11 +7,12 @@ const NOW = PERIODS.findIndex(p => p.id === "now");
 let idx = NOW;                     // start there
 let fromIdx = idx, tMix = 1;        // the trip from one period to the next, 0 to 1
 let age = 0, ageFrom = 0, ageTo = 0;   // what the globe shows, in millions of years ago; negative is the future
-/* pacing: plate drift (a long trip takes a little longer) and camera moves in milliseconds, spin in degrees per
+/* pacing: plate drift (longer when the ground has farther to go) and camera moves in milliseconds, spin in degrees per
    second (timed, so a 120 Hz screen does not spin twice as fast)           */
-const DRIFT_MS = 2600, DRIFT_MA = 7, CAM_MS = 1800, SPIN_DEG_S = 1.65, PLAY_MS = 7000;
+const DRIFT_MS = 2400, DRIFT_DEG = 45, DRIFT_MAX = 8000, CAM_MS = 1800, SPIN_DEG_S = 1.65, PLAY_MS = 7000;
 let driftStart = 0, driftDur = reduced ? 1 : DRIFT_MS, lastFrame = 0;
-let camTarget = null, camStart = 0, camFrom = null;
+MOTION.holdAt(PERIODS.map(p => p.ma));
+let camTarget = null, camStart = 0, camFrom = null, camDur = CAM_MS;
 let spinning = !reduced, dragging = false, playing = false, playTimer = null;
 let todayView = "satellite", showBounds = false, frameDt = 16;
 let showIce = true, showGrid = true, showLabels = true, showTerrain = true;
@@ -29,6 +30,7 @@ function el(tag, attrs, parent){
   return e;
 }
 function shortDelta(d){ while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
+const glide = t => .5 - .5 * Math.cos(Math.PI * t);       // gentler than `ease`, for the plates and the camera
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
 
 /* ===================== scaffolding ===================== */
@@ -183,7 +185,7 @@ function draw(){
   const here = presence(), ice = here < 1 ? iceNow() : [];
   drawLand(here, EARTH.draw(showTerrain ? here : -1, frameDt, age, ice), ice);
 
-  const appear = ease(Math.max(0, Math.min(1, (tMix - .45) / .55)));
+  const appear = ease(Math.max(0, Math.min(1, (tMix - .7) / .3)));
   for (const m of markNodes){
     const s = project(MOTION.where(m.site, age));
     m.g.setAttribute("transform", "translate(" + s[0].toFixed(1) + "," + s[1].toFixed(1) + ")");
@@ -218,13 +220,14 @@ function frame(now){
   const dt = lastFrame ? Math.min(100, now - lastFrame) : 16;
   lastFrame = now; frameDt = dt;
   if (tMix < 1){
-    tMix = Math.min(1, (now - driftStart) / driftDur);
-    age = ageFrom + (ageTo - ageFrom) * ease(tMix);
+    tMix = Math.max(0, Math.min(1, (now - driftStart) / driftDur));
+    age = tMix === 1 ? ageTo : tMix === 0 ? ageFrom : MOTION.ageAfter(roadFrom + (roadTo - roadFrom) * glide(tMix));
     showAge();
+    if (tMix === 1) lookAhead();
   }
   if (camTarget){
-    const k = Math.min(1, (now - camStart) / (reduced ? 1 : CAM_MS));
-    const e = ease(k);
+    const k = Math.max(0, Math.min(1, (now - camStart) / (reduced ? 1 : camDur)));
+    const e = glide(k);
     viewLon = camFrom[0] + shortDelta(camTarget[0] - camFrom[0]) * e;
     viewLat = camFrom[1] + (camTarget[1] - camFrom[1]) * e;
     if (k >= 1) camTarget = null;
@@ -323,8 +326,7 @@ function selectSite(n){
   const s = PERIODS[idx].sites[n];
   goToPeriodAge();
   const [lon, lat] = lonLat(MOTION.where(s, PERIODS[idx].ma));
-  camFrom = [viewLon, viewLat]; camStart = performance.now();
-  camTarget = [lon, Math.max(-72, Math.min(72, lat))];
+  sail(lon, Math.max(-72, Math.min(72, lat)), tMix < 1);
   hideHint();
 }
 
@@ -535,8 +537,8 @@ function fitLabels(){
 }
 function drawHighlights(){
   if (!highlights.length) return;
-  const age = performance.now() - pulseStart;
-  const live = age >= 0 && age < PULSE_MS;
+  const since = performance.now() - pulseStart;
+  const live = since >= 0 && since < PULSE_MS;
   for (const h of highlights){
     const pl = h.place, s = project(MOTION.where(pl, age));
     const show = s[2] && (!pl.only || pl.only === PERIODS[idx].id);
@@ -549,7 +551,7 @@ function drawHighlights(){
     h.waves.forEach((w, k) => {
       if (!live || !h.pulse){ w.setAttribute("opacity", 0); return; }
       if (reduced){ w.setAttribute("r", 14 + k*7); w.setAttribute("opacity", k ? .4 : .8); return; }
-      const t = (age / PULSE_CYCLE + k * .5) % 1;
+      const t = (since / PULSE_CYCLE + k * .5) % 1;
       w.setAttribute("r", (8 + 24*t).toFixed(1));
       w.setAttribute("opacity", ((1 - t) * .9).toFixed(2));
     });
@@ -572,8 +574,7 @@ function travel(to, places){
     sum[0] += v[0]; sum[1] += v[1]; sum[2] += v[2];
   }
   const [lon, lat] = lonLat(norm(sum));
-  camFrom = [viewLon, viewLat]; camStart = performance.now();
-  camTarget = [lon, Math.max(-72, Math.min(72, lat))];
+  sail(lon, Math.max(-72, Math.min(72, lat)), changed && !reduced);
   for (const h of highlights) h.pulse = places.indexOf(h.place) >= 0;
   pulseStart = performance.now() + (reduced ? 0 : changed ? driftDur : CAM_MS * .8);
   hideHint();
@@ -1133,10 +1134,7 @@ function setPeriod(next, instant){
   changePeriod(next);
   drift(PERIODS[next].ma, instant);
   const p = PERIODS[idx];
-  if (p.view && !camTarget){
-    camFrom = [viewLon, viewLat]; camStart = performance.now();
-    camTarget = [p.view[0], p.view[1]];
-  }
+  if (p.view) sail(p.view[0], p.view[1], !instant);
 }
 /* the page around the globe changes with the period; what the globe itself shows follows `age` */
 function changePeriod(next){
@@ -1151,18 +1149,41 @@ function changePeriod(next){
   else if (mode === "story"){ selected = null; refreshMode(); }
   else renderPeriod();
 }
+let roadFrom = 0, roadTo = 0, trip = 0;
 function drift(to, instant){
   ageFrom = age; ageTo = to; tMix = 0;
-  driftStart = performance.now();
-  driftDur = reduced || instant ? 1 : DRIFT_MS + DRIFT_MA * Math.abs(to - age);
+  roadFrom = MOTION.travelled(ageFrom); roadTo = MOTION.travelled(to);
+  driftDur = reduced || instant ? 1 : Math.min(DRIFT_MAX, DRIFT_MS + DRIFT_DEG * Math.abs(roadTo - roadFrom));
+  const mine = ++trip, asked = performance.now();
+  driftStart = asked;
   if (instant){ tMix = 1; age = to; showAge(); }
-  dress(to, driftDur * .8);
+  /* wait for the new painting, briefly, so that loading it does not catch the plates mid-way */
+  let gone = false;
+  const go = () => {
+    if (gone || mine !== trip) return;
+    gone = true;
+    pulseStart += performance.now() - asked;
+    driftStart = performance.now(); if (camWith === mine) camStart = driftStart;
+  };
+  const waiting = dress(to, driftDur * .85, go) && !reduced && !instant;
+  if (!waiting) gone = true;
+  else if (!gone){ driftStart = asked + 1e9; setTimeout(go, 1500); }
+}
+let camWith = 0;                                       // the trip that the camera is keeping time with
+function sail(lon, lat, along){                        // turn the globe, over the same time as the plates if they are moving too
+  camFrom = [viewLon, viewLat]; camTarget = [lon, lat];
+  camDur = along ? driftDur : CAM_MS; camStart = along ? driftStart : performance.now(); camWith = along ? trip : 0;
 }
 /* which painting the moving crust wears; the last 50 million years have none of their own and keep the Paleogene's */
 let worn = null;
-function dress(at, ms){
+function dress(at, ms, ready){                          // returns whether there is a painting to wait for
   const id = idx !== NOW ? PERIODS[idx].id : at > .5 ? PERIODS[NOW - 1].id : worn;
-  if (id && id !== worn) EARTH.wear(worn = id, ms);
+  if (!id || id === worn) return false;
+  EARTH.wear(worn = id, ms, ready); return true;
+}
+/* with the globe at rest, get the periods on either side ready */
+function lookAhead(){
+  for (const i of [idx + 1, idx - 1]) if (PERIODS[i] && i !== NOW) EARTH.expect(PERIODS[i].id);
 }
 /* after the slider has been used, the globe may stand away from the date the places belong to */
 function goToPeriodAge(){
@@ -1307,7 +1328,7 @@ playBtn.addEventListener("click", () => {
 document.querySelectorAll("[data-view]").forEach(b => {
   b.addEventListener("click", () => {
     const v = b.dataset.view.split(",").map(Number);
-    camFrom = [viewLon, viewLat]; camStart = performance.now(); camTarget = v;
+    sail(v[0], v[1]);
     hideHint();
   });
 });
@@ -1423,3 +1444,4 @@ buildClimate();
 showAge();
 setTodayView(todayView);
 requestAnimationFrame(frame);
+setTimeout(lookAhead, 2500);

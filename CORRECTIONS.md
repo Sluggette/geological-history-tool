@@ -557,6 +557,8 @@ Claims taken out because no source at the first two tiers supported them.
 - **The Atlantic's width.** “about 5,000 kilometres” → “more than 6,000 kilometres”, measured along 35° north between Cape Hatteras and Morocco. The marker moved from the mid-ocean ridge, which did not exist in the Jurassic, to sea floor off the United States.
 - **How the new claims were checked.** Most papers for the nine stories were read as abstracts or page extracts. Domínguez-Rodrigo 2014 (581) was seen only through excerpts and later commentary. The author list, volume or pages of Woodburne 2010 (578) and Singer et al. 2019 (585) come from search records and should be checked against the papers. Nowaczyk et al. 2012 (586) was read through the press page of the authors' institute.
 - **Sources in other languages.** Papers 592 to 594 (Chinese), 595 (French), 596 (Japanese), 597 and 602 (Spanish), 598 (Portuguese), 599 (German) and 603 (Russian) were read in their own language, 592 to 594, 598 and 602 as abstracts. The English title beside 596 is a translation made for this list.
+- **Motion between periods.** Plates changed speed with a jolt at each ten-million-year step of the model. The motion is now averaged across the steps, which moves the ground by up to about 4 degrees between periods and by nothing at them.
+- **Highlighted places.** Places picked out by stories, comparisons, animals and layers were drawn in the wrong spot in the first version of the redrawn globe. They now sit on their own ground.
 - **Dissenting readings.** Keller, Jaiprakash and Reddy 2016 (604) give Deccan lava the main part in the end-Cretaceous extinction, against Hull et al. 2020. The extinctions story reports both.
 
 ## Still unsettled

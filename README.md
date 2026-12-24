@@ -112,7 +112,10 @@ test/links.js       checks that every source link resolves (npm run links; needs
 Two published models do the work, and nothing is placed by eye.
 
 **Where the crust was** comes from Merdith and others (2021): 396 pieces of crust, riding on 237 rotations stored
-every ten million years back to 540 Ma. `MOTION.where(place, age)` blends between two of them. The future comes
+every ten million years back to 540 Ma. `MOTION.where(place, age)` joins them
+and averages over up to ten million years on each side, so that plates do not change speed with a jolt at each step. The
+average narrows to nothing at the age of each period, which stands exactly where the model puts it; between periods it
+moves the ground by up to about 4 degrees. A trip is paced by how far the ground travels. The future comes
 from the rotations of the PALEOMAP model, which closes the Atlantic. `tools/build-plates.py` packs both.
 
 **What it looked like** comes from the PaleoDEM height maps of Scotese and Wright (2018), one for each period.
