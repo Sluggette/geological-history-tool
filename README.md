@@ -1,7 +1,7 @@
 # GeoGlobe
 
 An interactive globe of the last half billion years. Drag it, step through eleven
-geological periods from the Cambrian to today, and watch the continents travel.
+geological periods from the Cambrian to today and one forecast of the future, and watch the continents travel.
 Markers pin fossil beds, forests, ice sheets and tectonic events to the ground they
 sit on, and each one describes the place then and what grows there now.
 
@@ -10,7 +10,8 @@ and no runtime dependencies beyond two Google Fonts, and runs from a folder on d
 
 ## What is in it
 
-- **The globe.** An orthographic sphere with ten rigid plates. Period colours follow
+- **The globe.** An orthographic sphere whose crust is cut into 396 pieces, moved by a
+  published plate model. A slider stops it at any age. Period colours follow
   the International Commission on Stratigraphy timescale, and the page accent follows
   the colour of the current period.
 - **Labels on the globe.** Capitals give the name a continent had at the time (Laurentia,
@@ -19,14 +20,16 @@ and no runtime dependencies beyond two Google Fonts, and runs from a folder on d
   "now the Appalachian Mts." sits beside "now the Atlas Mts." in the middle of Pangaea.
   A name is tried on each side of its point; if none is free, the icon stays without it.
   A toggle turns all labels off.
-- **Terrain.** Land is coloured by what grew on it. Before the Devonian it is bare rock. From
-  the Devonian on, the colours follow climate belts fixed to the globe, so a continent changes
-  colour as it drifts from one latitude to another. Where the rocks show a region was arid
-  whatever its latitude, as with the Old Red Sandstone continent, it is painted red-brown and
-  the key labels it "Arid, from the rock record". Mountain ranges appear in the period that raised them, and
-  pale blue patches are shallow seas over a continent's interior. A key under the globe names
-  the colours in use.
-- **Today's globe.** The present is drawn from measurements instead of the ten plates, with its real
+- **Past globes.** Each period has a painted picture of its crust: land, shallow sea and mountains from
+  published maps of ancient height, and colour from climate belts and the rock record. They are
+  reconstructions, and the page says so. A key under the globe names the colours in use. Where the
+  rocks show a region was arid whatever its latitude, it is painted red-brown and labelled so.
+- **Temperature.** A chart of global average temperature over 485 million years sits with the slider, with the
+  five great extinctions marked on it.
+- **Stories.** Nine threads that run across periods: extinctions, temperature, magnetic reversals, the
+  joining of the Americas, mountains and plants, breakup and sea life, human origins, coal and cities,
+  and the next supercontinent. Each says what is settled and what is argued over.
+- **Today's globe.** The present is drawn from measurements, with its real
   coastlines. It has three maps: NASA satellite imagery, natural vegetation (biomes), and land height
   with sea depth. Plate boundaries can be laid over any of them. Its places are listed by region, its
   comparisons carry a small table of figures, and each one writes out its papers under
@@ -36,7 +39,7 @@ and no runtime dependencies beyond two Google Fonts, and runs from a folder on d
 - **The timeline** runs down the left of the globe, youngest at the top like a rock column.
 - **Sites.** More than seventy clickable places, each with a then/now panel.
 - **Animals.** Six to ten animals for each period, spread across sea, fresh water, land and
-  air, each with a size comparison, why it matters, and a fossil locality pinned to its plate.
+  air, each with a size comparison, why it matters, and a fossil locality pinned to the crust.
   Clicking one turns the globe to that locality and pulses it. An animal that a site already
   describes links through to it. Silhouettes come from PhyloPic under CC0 or CC BY.
 - **Comparisons.** Pairs and sets of places that look alike, sorted into *inherited*
@@ -68,9 +71,9 @@ npm install
 npm test
 ```
 
-`test/smoke.js` loads the page in jsdom and checks that land paths have geometry in
-every period, markers exist, the globe labels appear, all four panel modes render, the comparisons and columns
-drive the globe, and the plate outlines and poses still match their recorded hashes.
+`test/smoke.js` loads the page in jsdom and checks that the crust has geometry in
+every period, markers exist, the globe labels appear, every panel mode renders, the comparisons, columns and stories
+drive the globe, sites stand where the plate model puts them, and every citation points at a listed source.
 `node test/smoke.js --reduced` runs the same checks with `prefers-reduced-motion` set.
 jsdom is a devDependency only; nothing from `node_modules` is used by the site.
 
@@ -79,14 +82,21 @@ jsdom is a devDependency only; nothing from `node_modules` is used by the site.
 ```
 index.html          page structure
 css/globe.css       all styles
-js/geometry.js      spherical maths, plate outlines (PLATES), icon drawings (ICONS)
+js/geometry.js      spherical maths, icon drawings (ICONS)
+js/plates.js        PLATE_MODEL: pieces of crust and their rotations (generated)
+js/motion.js        MOTION: where a piece of ground was at a given age
 js/data.js          PERIODS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS: all content
 js/today.js         TODAY_VIEWS, TODAY_SITES, TODAY_COMPARISONS, TODAY_LANDMARKS: content for the present only
 js/today-shapes.js  COAST, BOUNDARIES: today's coastline and plate boundaries (generated)
-js/earth.js         EARTH: draws today's globe from imagery, with WebGL 2 or without
+js/stories.js       STORIES, EXTINCTIONS, and the future period
+js/climate.js       CLIMATE: global temperature by age (generated)
+js/earth.js         EARTH: draws the globe, today from imagery and the past from painted crust, with WebGL 2
 img/today/          the three map images, as scripts holding data URIs (generated)
-tools/build-textures.py   makes the two generated items above from public data
-js/terrain.js       BIOMES, BELTS, ARID_OVERRIDES, RANGES, SEAS: what colours the land in the past
+img/past/           the painted crust of each period, and the map of crust pieces (generated)
+tools/build-textures.py   makes today's images and shapes from public data
+tools/build-plates.py     makes js/plates.js and img/past/pieces.js from the plate model
+tools/paint-past.py       paints img/past/ from ancient height maps and tools/paint-rules.json
+js/terrain.js       COVER, LOOKS: the colour key of each past globe, and its sources
 js/animals.js       ANIMALS: the animals of each period
 js/glossary.js      GLOSSARY: the terms defined in place
 js/sources.js       SOURCES: every reference, numbered; SILHOUETTES: image credits
@@ -99,32 +109,26 @@ test/links.js       checks that every source link resolves (npm run links; needs
 
 ## How the reconstruction works
 
-Each continent is a rigid plate: a simplified modern coastline stored as longitude and
-latitude and converted once to unit vectors on a sphere. A plate's position in a given
-period is a *pose* of three numbers, `[centre longitude, centre latitude, spin]`. The
-transform spins the plate about its own modern centre, then carries that centre along
-a great circle to its new position (two Rodrigues rotations, in `plateTransform`).
-Moving between periods interpolates the pose, so you are watching the same pieces of
-crust travel rather than new shapes being drawn.
+Two published models do the work, and nothing is placed by eye.
 
-The poses were not placed by eye. Gondwana (Africa, South America, India, Australia,
-Antarctica, Madagascar) and Laurasia were first fitted as assemblies, so that their
-pieces stay locked together for as long as they were joined. The pose of each plate
-or assembly in each period was then solved numerically against paleolatitude evidence:
-where the pole was, which margins were tropical, where the ice and the coal were.
+**Where the crust was** comes from Merdith and others (2021): 396 pieces of crust, riding on 237 rotations stored
+every ten million years back to 540 Ma. `MOTION.where(place, age)` blends between two of them. The future comes
+from the rotations of the PALEOMAP model, which closes the Atlantic. `tools/build-plates.py` packs both.
 
-Sites, comparison places and column locations are pinned to a plate at their modern
-coordinates and carried through the same transform, which is why a fossil bed drifts
-with the ground it sits in.
+**What it looked like** comes from the PaleoDEM height maps of Scotese and Wright (2018), one for each period.
+That model puts some ground in a different place from the first, so `tools/paint-past.py` works on *today's* map:
+for each pixel it asks where the height model puts that ground, reads the height there, and stores the result at
+the modern position. The globe then carries the picture with the crust. Climate belts are set by the latitude at
+which this globe draws the ground. Fine texture, below about 50 kilometres, is borrowed from today's relief.
 
-**Positions are schematic**, and more so the further back you go. Before about
-200 million years ago there is no surviving ocean floor to measure, and reconstructions
-rest on paleomagnetism, which gives latitude but not longitude, and on matching rocks
-and fossils. Published models differ. This one follows the broad consensus rather than
-any single model, and is not a source for distances or for plate boundaries.
+Sites, comparison places and column locations are given in modern coordinates and carried by the same
+rotations, which is why a fossil bed drifts with the ground it sits in.
 
-Please do not edit `PLATES` or the `plates` poses in `PERIODS` casually. The smoke test
-pins both with a hash so that any change is a deliberate one.
+**Reconstructions differ**, and more so the further back you go. Before about 200 million years ago there is no
+surviving ocean floor to measure, and models rest on paleomagnetism, which gives latitude but not longitude, and
+on matching rocks and fossils. This globe is not a source for distances or for plate boundaries.
+
+Without WebGL 2 the past is drawn as plain outlines of the crust, and today's globe is drawn in software.
 
 ## Adding content
 
@@ -135,11 +139,10 @@ in this project, and the smoke test checks its mechanical rules.
 ### A site
 
 Add an object to the `sites` array of a period. Coordinates are **modern** longitude
-and latitude; the plate carries the site to where it was.
+and latitude; the plate model carries the site to where it was.
 
 ```js
-{ plate:"NAM",                 // NAM EUR SIB CHI IND AFR SAM AUS ANT MAD
-  lon:-116.5, lat:51.4,        // modern position, degrees; west and south negative
+{ lon:-116.5, lat:51.4,        // modern position, degrees; west and south negative
   cat:"fossil",                // fossil | forest | event | ice | sea  (marker colour)
   title:"Burgess Shale",
   sub:"508 million years old",
@@ -155,39 +158,39 @@ cycad broadleaf palm grass scrub dune ice tundra taiga sea reef volcano city swa
 
 Each period has `id`, `name`, `ma`, `span`, `colour` (ICS), `accent`, `view`
 (the camera's starting longitude and latitude), `headline`, `body`, `facts`,
-`strata` (the "Rock record" sentence), `plates`, `ice` and `sites`.
+`strata` (the "Rock record" sentence), `end` (when it ended, in Ma), `ice` and `sites`. A new `ma` also needs
+a painted globe, from `tools/paint-past.py`.
 
 ### A landmark or a label
 
 ```js
-// LANDMARKS: a modern feature, pinned to a plate. `name` reads after the word "now".
-{ plate:"NAM", lon:-82.5, lat:35.8, kind:"mountain", name:"the Appalachian Mts." }
+// LANDMARKS: a modern feature. `name` reads after the word "now".
+{ lon:-82.5, lat:35.8, kind:"mountain", name:"the Appalachian Mts." }
 //   kind: mountain | forest | desert | ice | region | city   (the small icon)
 
 // PERIOD_LABELS[periodId].lands: what a continent was called then
-{ plate:"AFR", lon:20, lat:5, text:"Gondwana" }
+{ lon:20, lat:5, text:"Gondwana" }
 
 // PERIOD_LABELS[periodId].oceans: fixed at [lon, lat] in that period's globe
 { at:[66, 5], text:"Paleo-Tethys" }
 ```
 
+A place may carry `on`, a plate number of the 2021 model, where the nearest piece of today's map is the wrong
+ground to ride on, as for sea floor that is younger than the site.
+
 Landmarks earlier in the list win when labels collide, and the first `LANDMARK_TOP`
 are always placed first. `npm test` checks that every ocean label sits over open water.
 
-### Terrain
+### The painted globes
 
-`js/terrain.js` holds everything that colours the land. Shapes are lists of modern
-`[lon, lat]` pinned to a plate, and they are clipped to the coastline, so they can overrun it.
+`tools/paint-rules.json` holds the climate belts, the ground that the rocks show was arid (with the evidence),
+and the ranges and seas that the height maps miss. Shapes are lists of modern `[lon, lat]`. After a change, run
+`tools/paint-past.py` for the periods it touches. `js/terrain.js` holds the colour key and the sources.
 
-```js
-BELTS.per = [[-90, -38, "forestC"], [-38, -8, "desert"], ...]   // south to north, no gaps
-ARID_OVERRIDES.dev = [{ plate:"EUR", name:"...", source:"Old Red Sandstone ...", pts:[...] }]
-                                                                  // arid whatever the belt; `source` names the evidence
-{ plate:"SIB", name:"Urals", from:"per", pts:[...] }              // RANGES; optional to:"jur"
-SEAS.cre = [{ plate:"NAM", name:"Western Interior Seaway", pts:[...] }]
-```
+### A story
 
-None of this applies to today, which is drawn by `js/earth.js`.
+Add an entry to `STORIES` in `js/stories.js`: `title`, `sub`, `body`, `steps` (each takes the globe to an `age` and
+marks `places`), `sure` (what is settled and what is argued over) and `sources`.
 
 ### Today
 
@@ -212,7 +215,7 @@ Add an entry to `ANIMALS[<period id>]` in `js/animals.js`.
   environment:"One sentence on where it lived.",
   size:"A comparison a reader can picture, with the measurement.",
   matters:"One sentence on why it matters for this period.",
-  plate:"NAM", lon:-81.7, lat:41.4,              // a well-known locality, modern coordinates
+  lon:-81.7, lat:41.4,              // a well-known locality, modern coordinates
   place:"Cleveland Shale, northeast Ohio",
   site:null,                                     // title of a site in the same period, or null
   img:null,                                      // "img/animals/<genus>.svg", or null for a habitat icon
@@ -250,8 +253,8 @@ exist.
   title:"Mesosaurus",
   body:"Two or three sentences.",
   places:[
-    { plate:"SAM", lon:-50.5, lat:-25.5, label:"Irati Formation, Brazil", short:"Brazil" },
-    { plate:"AFR", lon:18.5,  lat:-26.5, label:"Whitehill Formation, Namibia", short:"Namibia" }
+    { lon:-50.5, lat:-25.5, label:"Irati Formation, Brazil", short:"Brazil" },
+    { lon:18.5,  lat:-26.5, label:"Whitehill Formation, Namibia", short:"Namibia" }
   ] }
 ```
 
@@ -287,7 +290,7 @@ their label, and anything over 500 m is cut short and marked with a zigzag.
 Every site, animal, comparison, rock layer and period carries `sources:[12, 34]`, a list of
 entry numbers from `js/sources.js`. The panel shows them as a "Sources" line, and each
 number links to its entry on `sources.html`. To cite something new, append an entry to
-`SOURCES` with the next unused number (numbers are never reused), then add that number to
+`SOURCES` with the next unused number (numbers are never reused), and `lang` if it is not in English, then add that number to
 the item. `npm test` fails if an item cites a number that does not exist, and
 `npm run links` checks that every link still resolves.
 
@@ -307,12 +310,10 @@ camera moves are instant, and the location pulse is a static ring.
 
 ## Caveats
 
-- In every period but today, coastlines are simplified modern ones. Real coastlines of the past sat far inland of these
-  edges, because shallow seas flooded most continental interiors for much of the time.
-- Ten plates stand in for a much more complicated picture. Britain rides with Europe
-  although Scotland began on Laurentia. New Zealand, Tasmania and New Guinea ride on
-  the Australian plate and Puerto Rico on the North American plate, and none of them
-  has an outline.
+- Past globes are reconstructions. Their height maps have cells of about 11 kilometres, and the shapes of
+  modern coastlines still show in them, because the model works with the crust that survives.
+- Plate and height come from two different models. Reading one through the other keeps the pictures on the right
+  ground, but a sea or range can still sit a little off.
 - The satellite map leaves out floating sea ice. Beyond 85 degrees north the sea floor is smoothed,
   because the elevation tiles stop there.
 - Biomes are the natural vegetation of a region, so farmland and cities do not appear.
@@ -322,13 +323,10 @@ camera moves are instant, and the location pulse is a static ring.
 - Layer thicknesses are approximate and vary from place to place. The columns are
   composites: no single cliff shows every layer.
 - Ice sheets are drawn as simple circles.
-- Terrain is schematic. Past climates are drawn as belts of latitude, which ignores
-  rain shadows, monsoons and the distance from the sea. `ARID_OVERRIDES` corrects the
-  belts in a few regions where the rock record is clear, and only there. Ancient rivers are not drawn,
-  because their courses are mostly unknown. Shallow seas are rough outlines of the
-  best-known ones, and many others are left out.
-- The coastlines of the past are simple polygons, and zooming in shows it. They leave out Japan,
-  Indonesia, the Philippines, Iran, Turkey and much of central Asia, which today's globe includes.
+- Past climates are drawn as belts of latitude, which ignores rain shadows, monsoons and the distance from the
+  sea. `arid` in `tools/paint-rules.json` corrects the belts where the rock record is clear, and only there.
+- Each period is painted at one age. Between two ages the ground moves but the paintings only fade across.
+- The future globe is one forecast among several.
 
 ## Credits
 
@@ -338,12 +336,14 @@ Typefaces are Newsreader and IBM Plex Sans, served by Google Fonts under the SIL
 Font License. Satellite imagery is NASA Earth Observatory's Blue Marble Next Generation (Stöckli et al. 2005). Biomes are
 from Ecoregions 2017 (Dinerstein et al. 2017, CC BY 4.0). Sea depth is from ETOPO1 and land height from the
 Terrain Tiles on AWS. Plate boundaries are from Bird (2003), digitised by Hugo Ahlenius, Nordpil (ODC-By 1.0).
-Coastlines, rivers and lakes are from Natural Earth (public domain). The refactor into a repository and the Comparisons and Layers features
+Coastlines, rivers and lakes are from Natural Earth (public domain). Past plate motion is from Merdith et al. (2021,
+CC BY 4.0), future motion from the PALEOMAP rotations, ancient heights from the PaleoDEMs of Scotese and Wright (2018, CC BY 4.0),
+and global temperature from PhanDA (Judd et al. 2024, CC BY 4.0). The refactor into a repository and the Comparisons and Layers features
 were built with Claude Code.
 
 ## Licence
 
 Code is released under the **MIT License**. Content, meaning the texts, the
-comparisons and columns, the plate outlines and poses, and the icon drawings, is
+comparisons and columns, and the icon drawings, is
 released under **Creative Commons Attribution 4.0 International (CC BY 4.0)**.
 See [LICENSE](LICENSE).

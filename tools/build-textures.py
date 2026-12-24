@@ -17,34 +17,14 @@ import base64, io, json, os, sys
 import numpy as np
 import shapefile
 from PIL import Image, ImageDraw
-from scipy.ndimage import map_coordinates, gaussian_filter
+from scipy.ndimage import gaussian_filter
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from heights import heights
 Image.MAX_IMAGE_PIXELS = None
 SRC, OUT = sys.argv[1], sys.argv[2]
 W, H = 5400, 2700
 src = lambda n: os.path.join(SRC, n)
 geo = lambda n: json.load(open(src(n + ".geojson")))["features"]
-
-# ---------- heights, from Web Mercator tiles to plain longitude and latitude ----------
-def heights():
-    n, t = 32, 256
-    m = np.zeros((n * t, n * t), np.float32)
-    for x in range(n):
-        for y in range(n):
-            a = np.asarray(Image.open(src(f"tiles/{x}_{y}.png")).convert("RGB")).astype(np.float32)
-            m[y*t:y*t+t, x*t:x*t+t] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
-    m = gaussian_filter(m, .6, mode=("nearest", "wrap"))
-    lat = np.radians(90 - (np.arange(H) + .5) * 180 / H)
-    lat = np.clip(lat, -np.radians(85.05), np.radians(85.05))
-    my = (1 - np.arcsinh(np.tan(lat)) / np.pi) / 2 * n * t - .5
-    mx = (np.arange(W) + .5) / W * n * t - .5
-    yy, xx = np.meshgrid(my, mx, indexing="ij")
-    z = map_coordinates(m, [yy, xx], order=1, mode="nearest").astype(np.float32)
-    # the tiles stop at 85 degrees; past that, ease into the average height of the last good row
-    deg = np.abs(90 - (np.arange(H) + .5) * 180 / H)
-    n0, s0 = z[deg < 84.6][0].mean(), z[deg < 84.6][-1].mean()
-    t = np.clip((deg - 83.2) / 1.6, 0, 1)[:, None]; t = t * t * (3 - 2 * t)
-    pole = np.where(np.arange(H) < H / 2, n0, s0)[:, None]
-    return (z * (1 - t) + pole * t).astype(np.float32)
 
 def hillshade(z, gain):
     """Lit from the north-west; 1 is flat ground."""
@@ -82,10 +62,10 @@ def save(name, rgb, size, q):
     im.resize((1400, 700)).save(os.path.join("/tmp", "preview-" + name + ".jpg"))
     with open(os.path.join(OUT, "img/today", name + ".js"), "w") as f:
         f.write("/* Built by tools/build-textures.py. A data URI, so that the page also works from file://. */\n"
-                'TODAY_TEXTURES.%s = "data:image/jpeg;base64,%s";\n' % (name, base64.b64encode(b.getvalue()).decode()))
+                'TEXTURES.%s = "data:image/jpeg;base64,%s";\n' % (name, base64.b64encode(b.getvalue()).decode()))
     print(name, im.size, len(b.getvalue()) // 1024, "KB")
 
-z = heights()
+z = heights(SRC, W, H)
 land = mask([p for f in geo("ne_10m_land") + geo("ne_50m_antarctic_ice_shelves_polys") for p in polygons(f)])
 lakes = mask([p for f in geo("ne_50m_lakes") for p in polygons(f)])
 rivers_im = Image.new("L", (W * 2, H * 2)); rd = ImageDraw.Draw(rivers_im)
