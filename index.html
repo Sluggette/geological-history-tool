@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>GeoGlobe</title>
-<meta name="description" content="An interactive globe of continental drift from the Cambrian to today, with fossil sites, look-alike places and rock columns.">
+<meta name="description" content="An interactive globe of continental drift from the Cambrian to today and beyond, with fossil sites, look-alike places and rock columns.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,300;1,6..72,400&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
@@ -45,14 +45,32 @@
           <div class="globe-hint" id="globeHint">Drag to spin. Pinch or press + to zoom.</div>
         </div>
 
+        <div class="time" role="group" aria-label="Time and temperature">
+          <div class="climate" id="climate"></div>
+          <input type="range" id="ageSlider" aria-label="Age shown on the globe">
+          <p class="climate-read" id="climateRead"></p>
+        </div>
+
         <button class="play" id="playBtn" aria-label="Play through time">
           <svg width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M0 0l10 6-10 6z" fill="currentColor"/></svg>
           <span id="playLabel">Play through time</span>
         </button>
 
         <div class="controls">
+          <div class="ctl" role="group" aria-labelledby="ctlMap" id="todayCtl">
+            <span class="ctl-l" id="ctlMap">Today's map</span>
+            <div>
+              <div class="ctl-c" id="mapChips">
+                <button class="chip" data-map="satellite" aria-pressed="true">Satellite</button>
+                <button class="chip" data-map="biomes" aria-pressed="false">Biomes</button>
+                <button class="chip" data-map="relief" aria-pressed="false">Relief</button>
+                <button class="chip tog" id="togBounds" aria-pressed="false">Plate boundaries</button>
+              </div>
+              <p class="map-note" id="todayNote"></p>
+            </div>
+          </div>
           <div class="ctl" role="group" aria-labelledby="ctlKey">
-            <span class="ctl-l" id="ctlKey">Land colours</span>
+            <span class="ctl-l" id="ctlKey">Colours</span>
             <ul class="terrain-key" id="terrainKey"></ul>
           </div>
           <div class="ctl" role="group" aria-labelledby="ctlTurn">
@@ -60,6 +78,7 @@
             <div class="ctl-c">
               <button class="chip" data-view="-30,-60">South pole</button>
               <button class="chip" data-view="0,55">North pole</button>
+              <button class="chip" data-view="95,28">Asia</button>
               <button class="chip" data-view="-30,10">Atlantic</button>
               <button class="chip" data-view="170,0">Pacific</button>
             </div>
@@ -67,6 +86,7 @@
           <div class="ctl" role="group" aria-labelledby="ctlOpen">
             <span class="ctl-l" id="ctlOpen">Open</span>
             <div class="ctl-c">
+              <button class="chip" id="modeStories" aria-pressed="false">Stories</button>
               <button class="chip" id="modeCompare" aria-pressed="false">Comparisons</button>
               <button class="chip" id="modeLayers" aria-pressed="false">Layers</button>
               <button class="chip" id="modeAnimals" aria-pressed="false">Animals</button>
@@ -92,51 +112,64 @@
   </div>
 
   <footer class="foot" data-gloss>
-    Timeline colours follow the international geological timescale. Positions are schematic. Plate reconstructions before about 200 million years ago are
-    reconstructed from palaeomagnetism and rock matching, and different research groups draw them
-    differently. The arrangement here follows the broad consensus among them.
+    Timeline colours follow the international geological timescale. Today's globe is drawn from satellite and survey data.
+    Past globes are reconstructions, painted from published models of where the plates were and how high the ground stood.
+    Before about 200 million years ago these rest on palaeomagnetism and rock matching, and research groups draw them differently.
   </footer>
 </div>
 
 <dialog class="about" id="aboutDlg">
   <div class="about-in">
     <h2>How to read this globe</h2>
-    <p>Each continent is treated as a rigid plate. Moving through the timeline rotates those plates
-    across the sphere, so you are watching the same pieces of crust travel rather than new shapes
-    being drawn. Coastlines are modern ones. A real Devonian coastline sat far inland of these edges,
-    because shallow seas flooded most continental interiors.</p>
+    <p>The crust is cut into 396 pieces, and a published model says where each of them was at any moment in the
+    last 540 million years. Moving through the timeline turns those pieces across the sphere, so you are watching the
+    same ground travel. The model gives a position every ten million years, and the motion
+    between those is smoothed. The speed you see is set for watching, so some stretches of time pass faster than others.
+    Use the slider under the globe to stop anywhere along the way. The ghosts of modern coastlines
+    are still in the shapes, because the model works with the crust that survives today.</p>
     <p>The poles stay fixed at the top and bottom of the sphere. Anything sitting there was, at that
     moment, polar: that is how the Sahara ends up under an ice sheet and Antarctica ends up covered
     in forest.</p>
-    <p>Land is coloured by what grew on it. Before the Devonian the only land plants were small
-    relatives of liverworts and the first simple stemmed plants, so the land is drawn as bare rock.
-    From the Devonian on, the colours follow climate belts fixed to the globe, so a continent changes
-    colour as it drifts from one latitude to another. Today's globe shows actual forests, deserts,
-    rivers and lakes. Red-brown patches mark ground that the rocks themselves show was arid, such as
-    the Old Red Sandstone continent, whatever belt it sat in. Mountain ranges appear in the period
-    that raised them, and pale blue patches are shallow seas that flooded a continent's interior.
-    All of it is schematic.</p>
+    <p>The past globes are reconstructions, painted for each period from evidence. Land, shallow sea and mountains
+    follow published maps of ancient height. Colour follows what grew there. Before the Devonian the only land plants
+    were small relatives of liverworts and the first simple stemmed plants, so the land is drawn as bare rock. From the
+    Devonian on, the colours follow climate belts by latitude. Red-brown patches mark ground that the rocks themselves
+    show was arid, such as the Old Red Sandstone continent, whatever belt it sat in. The finest texture, hills less than about
+    50 kilometres across, is borrowed from today's land for looks and records nothing about the past.</p>
+    <p class="src" data-src="566,567,284,289"></p>
+    <p>Each period is painted once, at the age written beside its name. Between two periods the ground moves
+    continuously and one painting fades into the next. The future globe follows one published forecast, and others exist.</p>
+    <p>Today's globe is drawn from measurements. You can dress it in NASA satellite imagery, a map of natural vegetation, or a
+    map of land height and sea depth, and lay the plate boundaries over any of them.</p>
+    <p class="src" data-src="516,517,518,519,520"></p>
     <p>Labels in capitals give the name a continent had at the time, and labels in italics name the
     oceans of the time. Small labels beginning with "now" mark ground you would recognise today:
     in the Permian, "now the Appalachian Mts." sits in the middle of Pangaea.</p>
-    <p>Markers are pinned to their plate, so a fossil site drifts with the ground it sits in. Each one
+    <p>The chart above the slider shows the average temperature of the whole planet over the last 485 million years, with the five
+    great extinctions marked on it. The band around the line is the range its authors give.</p>
+    <p class="src" data-src="568"></p>
+    <p>Stories follow one subject across several periods, such as mass extinctions or the switching of the magnetic poles.
+    Each one ends by saying what is settled and what is still argued over.</p>
+    <p>Markers are pinned to the crust, so a fossil site drifts with the ground it sits in. Each one
     describes the place then and what grows there now.</p>
     <p>Animals lists the animals that mark each period, in the sea, on land and in the air. Click one
-    to see where its fossils come from; the place drifts with its plate like any other marker.</p>
+    to see where its fossils come from; the place drifts with the ground like any other marker.</p>
     <p>Comparisons pairs up places that look alike and sorts them by whether they were once joined.
     Layers shows two rock columns in the same colours as the timeline; click a layer to see where
     that ground was when the rock was laid down.</p>
     <p>Published reconstructions disagree with each other. Two research groups can place the same
     ground 10 to 20 degrees of latitude apart, and before about 200 million years ago no ocean floor
     survives to measure, so an arrangement rests on palaeomagnetism, which gives latitude but not
-    longitude, and on matching rocks and fossils across continents. This globe solves one arrangement
-    against palaeolatitude evidence and holds to it. Where a published latitude for a site differs
-    from where this globe draws it, the site gives both figures.</p>
-    <p class="src" data-src="280,281,282,284,286"></p>
+    longitude, and on matching rocks and fossils across continents. This globe follows one model
+    throughout. The height maps were made with a second model, so they are read off at the place where that model puts
+    each piece of ground. Where a published latitude for a site differs from where this globe draws it, the site gives both figures.</p>
+    <p>Papers in Chinese, French, German, Japanese, Portuguese, Russian and Spanish are cited beside English ones, and the
+    reference says which language a paper is in.</p>
+    <p class="src" data-src="280,281,282,284,286,566,567"></p>
 
-    <p class="src">The plate rotations and the published reconstructions they follow are
-    listed under <a href="sources.html#g-method">Reconstruction method</a>, and the climate belts,
-    arid patches, mountain ranges, shallow seas and ice sheets under
+    <p class="src">The plate model and the published reconstructions it was checked against are
+    listed under <a href="sources.html#g-method">Reconstruction method</a>, and the height maps, climate belts,
+    arid patches and ice sheets under
     <a href="sources.html#g-terrain">Terrain</a>. Everything else on the globe cites its sources in
     the panel beside it.</p>
 
@@ -152,11 +185,18 @@
 </dialog>
 
 <script src="js/geometry.js"></script>
+<script src="js/plates.js"></script>
+<script src="js/motion.js"></script>
 <script src="js/data.js"></script>
+<script src="js/today.js"></script>
+<script src="js/today-shapes.js"></script>
+<script src="js/stories.js"></script>
+<script src="js/climate.js"></script>
 <script src="js/terrain.js"></script>
 <script src="js/animals.js"></script>
 <script src="js/glossary.js"></script>
 <script src="js/sources.js"></script>
+<script src="js/earth.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

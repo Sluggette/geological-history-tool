@@ -537,43 +537,47 @@ Claims taken out because no source at the first two tiers supported them.
   Wellman et al. 2003: land-plant spores from 475 Ma (mid-Ordovician), plant fragments with liverwort affinities, and the first megafossils in the Late Silurian at 425 Ma.  
   Source: Wellman, C. H. 2003
 
+## Today's globe, December 2026
+
+- **The present map.** The present was drawn from the ten simplified plates, which have no outline for Japan, Korea, Indonesia, the Philippines, Sri Lanka, Iran, Turkey, Afghanistan or Kazakhstan, so all of them showed as open water. It is now drawn from satellite and survey data.
+- **js/terrain.js / LANDCOVER, RIVERS, LAKES** and the ranges marked `from:"now"` were removed. They were hand-drawn approximations, and Ecoregions 2017, Natural Earth and measured heights replace them.
+- **Site panels for today** said "0 million years ago" above the first picture. They now say "In the past".
+- **How the new claims were checked.** Most were read in the paper's abstract, and some in the full text. For Norell et al. 1995 (527), Simons et al. 2011 (529), Sigmundsson et al. 2020 (548) and Huang et al. 2015 (551), only the publication record or a one-line summary was readable; 527, 529 and 548 sit beside another source for the same point, and 551 is the only source for Yellowstone's plume and magma bodies.
+
+## Every period redrawn, December 2026
+
+- **Plates.** The ten simplified plates and their hand-solved poses are gone. Merdith et al. 2021 (566) now moves the crust, and heights come from Scotese and Wright 2018 (567). Japan, Indonesia, Iran, Turkey and central Asia are on every globe.
+- **Rhynie chert.** “this globe draws it at about 9° south” → “about 19° south”. Wellman's 25° south stands beside it.
+- **The Caledonian collision.** The height of the belt, compared with the Himalaya, and its latitude of 30° south had no source and were removed. The sentence about 20 degrees of open ocean is gone, because the globe now closes Iapetus by 425 Ma.
+- **Waterloo Farm.** The text now gives the published latitude (more than 70° south) and the one drawn here (about 63°, at 385 Ma).
+- **London Clay.** “about 50° north” → “drawn here at about 41° north”.
+- **India, 90 Ma.** “Tropical and isolated” → “Cut off by sea on every side”. Every model here puts India near 37° south at that date.
+- **Burgess Shale.** “a few degrees from the equator” → “tropical”. It is drawn at 14° north.
+- **Cambrian South Pole.** “around what is now West Africa and northern Brazil” → “under what is now north Africa”, where this model puts it. Models differ at this age.
+- **The Atlantic's width.** “about 5,000 kilometres” → “more than 6,000 kilometres”, measured along 35° north between Cape Hatteras and Morocco. The marker moved from the mid-ocean ridge, which did not exist in the Jurassic, to sea floor off the United States.
+- **How the new claims were checked.** Most papers for the nine stories were read as abstracts or page extracts. The publication details of Woodburne 2010 (578), Domínguez-Rodrigo 2014 (581) and Singer et al. 2019 (585) match their Crossref records. The claims resting on 578 and 585 were checked against the open full texts and hold. The article 581 is behind a paywall: only its closing pages and two printed commentaries on it could be read, and it is cited for one sentence, that an older idea gives spreading grassland the main role in human origins. Nowaczyk et al. 2012 (586) was read through the press page of the authors' institute.
+- **Sources in other languages.** Papers 592 to 594 (Chinese), 595 (French), 596 (Japanese), 597 and 602 (Spanish), 598 (Portuguese), 599 (German) and 603 (Russian) were read in their own language, 592 to 594, 598 and 602 as abstracts. The English title beside 596 is a translation made for this list.
+- **Motion between periods.** Plates changed speed with a jolt at each ten-million-year step of the model. The motion is now averaged across the steps, which moves the ground by up to about 4 degrees between periods and by nothing at them.
+- **Highlighted places.** Places picked out by stories, comparisons, animals and layers were drawn in the wrong spot in the first version of the redrawn globe. They now sit on their own ground.
+- **Dissenting readings.** Keller, Jaiprakash and Reddy 2016 (604) give Deccan lava the main part in the end-Cretaceous extinction, against Hull et al. 2020. The extinctions story reports both.
+
 ## Still unsettled
 
 These were checked but could not be settled, because the research ran out of its web-search budget or because the source sits behind a paywall with no readable abstract. They are listed here rather than quietly left alone.
 
 - **Jehol Biota, Axel Heiberg and most of the Congo Basin site.** Every dating and preservation paper reachable for these was paywalled with no abstract in Crossref, OpenAlex, Semantic Scholar or Europe PMC.
 - **The Gilboa forest age of 386 million years.** Stein et al. 2020 make the nearby Cairo forest the oldest known, and Khudadad 2021 puts Cairo two to three million years before Gilboa, which would place Gilboa nearer 382 Ma. No source states a Gilboa figure outright.
-- **The Caledonian collision.** Its date of about 425 million years, the comparison with the Himalaya, and the palaeolatitude of 30 degrees south all went unsourced. McKerrow et al. 2000 warn that “Caledonian” covers some 200 million years.
+- **The Caledonian collision.** Its date of about 425 million years went unsourced. McKerrow et al. 2000 warn that “Caledonian” covers some 200 million years.
 - **Tiktaalik's length.** The 2.7 metre figure comes from two University of Chicago pages. No length appears in any Tiktaalik paper reachable in this session.
 - **Saharan glacial pavements.** Deynoux and Ghienne 2004 read the striated surfaces as shear planes inside unlithified sand rather than ice-abraded bedrock, and work in Mauritania and Libya rather than southern Algeria.
 - **Silurian sea scorpions.** The two-metre and largest-arthropod claims hold, but the 2.5 metre record holder Jaekelopterus is Early Devonian, and Anderson et al. 2014 argue Acutiramus had poor eyesight and may have fed in low light.
 - **The South Pole site.** The line about the nearest plants being 2,000 km away on the peninsula is probably wrong on both count and place, since mosses grow on nunataks much closer, but no source states a southern limit.
 - **Messel.** The recent literature explains the preservation by permanent stratification of the lake rather than by gas releases killing animals at the surface.
-- **Several shallow seas and ocean names.** About ten entries in SEAS, and the periods in which Rheic, Paleo-Tethys, Tethys and Panthalassa are used, were not reached before the search budget ran out.
+- **Ocean names.** The periods in which Rheic, Paleo-Tethys, Tethys and Panthalassa are used, were not reached before the search budget ran out.
 - **Most descriptions of what a place is like today.** Vegetation, rainfall and elevation details for a dozen sites could not be traced to a survey, museum or park service page.
 
 ## Known tensions
 
-Places where the text and the globe's own geometry disagree, and the geometry was left alone.
-The plate poses were solved and checked numerically before this pass, so correcting the text
-against a published reconstruction can pull it away from where the tool actually draws the
-marker. The README already says positions are schematic, and more so before 200 Ma.
-
-Both of these are now stated in the tool itself. The site gives the published figure and the
-figure this globe draws, side by side, and the About dialog explains why they differ.
-
-**Rhynie sits at 25 degrees south in the text and 9 degrees south on the globe.** Wellman 2018
-places the Rhynie chert at about 25 degrees south, and the site text was corrected to match.
-The tool's Devonian poses plot Aberdeenshire at about 9 degrees south, and southern England at
-about 16. The gap is wider than the ten degrees this pass treated as agreement. The arid patch
-over Britain is unaffected and reads correctly either way: at 25 degrees south the belt model
-would call that ground desert on its own, and at 9 degrees south it would call it tropical
-forest, which is exactly the case the patch exists to override.
-
-
-**The Silurian labels.** At the tool's Silurian moment of 425 million years ago, Cocks and Torsvik
-2005 show Laurentia and Baltica already joined as Laurussia with the Iapetus closed, while this
-globe draws about 20 degrees of water between Newfoundland and Scotland and labels the two
-continents separately. The plate poses were left alone, so the labels were left to match them.
-The Caledonian collision site now states both readings.
-
+Text and globe can still disagree on where a place stood, because the text follows the paper on that site and the
+globe follows one plate model. Where the two differ by more than a few degrees the site gives both figures (Rhynie,
+Waterloo Farm), and the About dialog explains why.

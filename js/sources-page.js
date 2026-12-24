@@ -17,8 +17,8 @@
       list.map(s =>
         '<li id="s' + s.n + '" value="' + s.n + '"><span class="src-n">' + s.n + '</span><span>' +
         esc(s.authors) + (s.year ? " (" + s.year + ")." : ".") +
-        ' <a href="' + esc(s.url) + '" rel="noopener">' + esc(s.title) + '</a>. ' + esc(s.container) +
-        '. <span class="src-acc">Accessed ' + day(s.accessed) + '.</span></span></li>').join("") + '</ol>';
+        ' <a href="' + esc(s.url) + '" rel="noopener">' + esc(s.title) + '</a>. ' + esc(s.container) + '.' + (s.lang ? ' <span class="src-lang">In ' + esc(s.lang) + '.</span>' : '') +
+        ' <span class="src-acc">Accessed ' + day(s.accessed) + '.</span></span></li>').join("") + '</ol>';
     if (g.id === "data" && SILHOUETTES.length){
       html += '<h3>Silhouettes from PhyloPic</h3><ul class="src-sil">' + SILHOUETTES.map(x =>
         '<li><a href="' + esc(x.imagePage) + '" rel="noopener">' + esc(x.genus) + '</a>' +

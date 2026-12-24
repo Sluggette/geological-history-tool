@@ -42,7 +42,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
 (async function(){
   console.log("page" + (reducedMotion ? " (prefers-reduced-motion)" : ""));
-  ok(srcs.join() === "js/geometry.js,js/data.js,js/terrain.js,js/animals.js,js/glossary.js,js/sources.js,js/app.js", "scripts load in order: " + srcs.join(", "));
+  ok(srcs.join() === "js/geometry.js,js/plates.js,js/motion.js,js/data.js,js/today.js,js/today-shapes.js,js/stories.js,js/climate.js,js/terrain.js,js/animals.js,js/glossary.js,js/sources.js,js/earth.js,js/app.js", "scripts load in order: " + srcs.join(", "));
   ok(doc.querySelector('link[href="css/globe.css"]') !== null, "stylesheet is linked");
   ok(!/type=["']module["']/.test(html), "no ES modules, so the page runs from file://");
   for (const src of srcs) run(fs.readFileSync(path.join(root, src), "utf8"));
@@ -50,25 +50,21 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   console.log("data");
   const ids = run("PERIODS.map(p => p.id)");
-  ok(ids.length === 11, "11 periods");
+  ok(ids.length === 12 && ids[11] === "fut" && ids[10] === "now", "11 periods and the future");
   ok(run("PERIODS.every(p => typeof p.strata === 'string' && p.strata.length > 40)"), "every period has a strata sentence");
-  /* The plate outlines and poses were solved numerically. These hashes pin
-     them; if one changes, the change should be deliberate.                */
-  ok(sha(run("PERIODS.map(p => [p.id, p.plates])")) === "16463e2bb1681887", "plate poses unchanged");
-  ok(sha(run("Object.keys(PLATES).map(k => [k, PLATES[k].home, PLATES[k].rings])")) === "a5e8f3d6b7d1eb3d", "plate outlines unchanged");
   ok(run(`COMPARISONS.every(c => PERIODS.some(p => p.id === c.period) &&
           COMPARE_GROUPS.some(g => g.id === c.group) && c.places.length >= 2 &&
-          c.places.every(pl => PLATES[pl.plate] && isFinite(pl.lon) && isFinite(pl.lat) &&
+          c.places.every(pl => isFinite(pl.lon) && isFinite(pl.lat) &&
                                (!pl.period || PERIODS.some(p => p.id === pl.period))))`),
-     "comparisons reference real plates, groups and periods");
-  ok(run(`COLUMNS.every(c => PLATES[c.plate] && c.layers.every(L =>
+     "comparisons reference real places, groups and periods");
+  ok(run(`COLUMNS.every(c => isFinite(c.lon) && c.layers.every(L =>
           (L.marker || L.period === null || PERIODS.some(p => p.id === L.period)) &&
           (!L.to || PERIODS.some(p => p.id === L.to)) &&
           (L.marker || L.gap || (L.env && L.thick && L.age))))`),
      "column layers reference real periods and carry env, age and thickness");
   /* house voice (see SKILL.md): no exclamation marks, no dashes used as punctuation,
      no "not just / not merely" antithesis, none of the stock vocabulary            */
-  const prose = run("JSON.stringify([PERIODS.map(p => [p.headline, p.body, p.facts, p.strata, p.sites.map(s => [s.title, s.sub, s.body, s.then, s.now])]), COMPARE_GROUPS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS])") +
+  const prose = run("JSON.stringify([PERIODS.map(p => [p.headline, p.body, p.facts, p.strata, p.sites.map(s => [s.title, s.sub, s.body, s.then, s.now])]), COMPARE_GROUPS, COMPARISONS, COLUMNS, LANDMARKS, PERIOD_LABELS, STORIES, EXTINCTIONS, LOOKS, TODAY_VIEWS, TODAY_LANDMARKS])") +
     doc.body.textContent;
   ok(!/!/.test(prose), "no exclamation marks in the copy");
   ok(!/\u2014| \u2013 | - /.test(prose), "no em dashes, spaced en dashes or spaced hyphens in the copy");
@@ -77,22 +73,23 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(run("PERIODS.every(p => p.body.join(' ').split(/(?<=[.])\\s+/).length <= 5)"), "period descriptions run to five sentences at most");
 
   console.log("globe");
+  /* jsdom has no WebGL, so the past is drawn as outlines here, as in a browser without it */
   const landOK = () => {
-    const paths = [...doc.querySelectorAll("#gLand path")];
-    const drawn = paths.filter(p => (p.getAttribute("d") || "").length > 20);
-    const bad = paths.filter(p => /NaN|Infinity/.test(p.getAttribute("d") || ""));
-    return { n: paths.length, drawn: drawn.length, bad: bad.length };
+    const paths = [...doc.querySelectorAll("#gPlain")].map(p => p.getAttribute("d") || "");
+    return { drawn: paths.join("").length, bad: paths.filter(d => /NaN|Infinity/.test(d)).length };
   };
+  const show = id => run("setPeriod(periodIndex(" + JSON.stringify(id) + "), true); draw();");
+  show("pgn");
   let land = landOK();
-  ok(land.n === 13 && land.drawn >= 4 && land.bad === 0, "land paths have geometry (" + land.drawn + " of " + land.n + " rings visible)");
+  ok(land.drawn > 5000 && land.bad === 0, "land has geometry (" + land.drawn + " characters of path)");
   ok(doc.querySelectorAll("#gMark g.mk").length === run("PERIODS[idx].sites.length"), "markers exist for the current period");
   ok(doc.querySelectorAll("#gGrid path").length > 10, "graticule drawn");
   let allGood = true;
   for (let i = 0; i < ids.length; i++){
-    run("setPeriod(" + i + ", true); tMix = 1; draw();");
+    run("setPeriod(" + i + ", true); draw();");
     land = landOK();
     const marks = doc.querySelectorAll("#gMark g.mk").length;
-    if (land.bad || land.drawn < 2 || marks !== run("PERIODS[idx].sites.length")){
+    if (land.bad || land.drawn < 2000 || marks !== run("PERIODS[idx].sites.length")){
       allGood = false; console.log("        problem in " + ids[i], land, marks);
     }
   }
@@ -101,44 +98,61 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
      "auto-spin is " + (reducedMotion ? "off" : "on") + " and the toggle says so");
 
   console.log("terrain and zoom");
-  ok(run(`Object.keys(BELTS).every(k => PERIODS.some(p => p.id === k) && BELTS[k][0][0] === -90 &&
-          BELTS[k][BELTS[k].length - 1][1] === 90 &&
-          BELTS[k].every((b, i, all) => BIOMES[b[2]] && b[0] < b[1] && (!i || all[i - 1][1] === b[0])))`),
-     "climate belts run pole to pole without gaps and use known biomes");
-  ok(run(`LANDCOVER.every(c => PLATES[c.plate] && BIOMES[c.biome] && (c.whole || c.pts.length > 2)) &&
-          RIVERS.concat(LAKES).every(r => PLATES[r.plate] && r.pts.length > 1) &&
-          RANGES.every(m => PLATES[m.plate] && PERIODS.some(p => p.id === m.from) && (!m.to || PERIODS.some(p => p.id === m.to))) &&
-          Object.keys(SEAS).every(k => PERIODS.some(p => p.id === k) && SEAS[k].every(s => PLATES[s.plate]))`),
-     "land cover, rivers, ranges and seas reference real plates and periods");
-  ok(run(`Object.keys(ARID_OVERRIDES).every(k => BELTS[k] && ARID_OVERRIDES[k].every(o =>
-          PLATES[o.plate] && o.pts.length > 2 && o.name && o.source))`),
-     "arid overrides belong to belt periods, reference real plates and name their evidence");
+  ok(run("PERIODS.every(p => p.id === 'now' || (LOOKS[p.id] && LOOKS[p.id].key.every(k => COVER[k]) && LOOKS[p.id].note.length > 30 && LOOKS[p.id].sources.length))"),
+     "every past globe has a colour key, a note and sources");
+  const rules = JSON.parse(fs.readFileSync(path.join(root, "tools/paint-rules.json"), "utf8"));
+  ok(Object.keys(rules.belts).every(k => ids.includes(k) && rules.belts[k][0][0] === -90 && rules.belts[k][rules.belts[k].length - 1][1] === 90 &&
+       rules.belts[k].every((b, i, all) => run("!!COVER[" + JSON.stringify(b[2]) + "]") && b[0] < b[1] && (!i || all[i - 1][1] === b[0]))),
+     "climate belts run pole to pole without gaps and use colours that the key knows");
+  ok(Object.keys(rules.arid).every(k => rules.arid[k].every(o => o.pts.length > 2 && o.name && o.source)), "arid ground names its evidence");
+  let pictures = true;
+  for (const id of ids.filter(i => i !== "now")){
+    const f = path.join(root, "img/past", id + ".js"), t = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "";
+    if (!t.includes("TEXTURES." + id + " = [") || (t.match(/data:image\/webp;base64,/g) || []).length !== 2){ pictures = false; console.log("        no painting for " + id); }
+  }
+  ok(pictures, "every past globe has its painting, colour and relief");
   let aridKeyOK = true;
   for (const [id, want] of [["dev", true], ["ord", true], ["per", true], ["tri", true], ["car", false], ["now", false]]){
-    run("setPeriod(" + ids.indexOf(id) + ", true); tMix = 1; draw();");
+    show(id);
     const has = [...doc.querySelectorAll("#terrainKey li")].some(li => li.textContent === "Arid, from the rock record");
     if (has !== want){ aridKeyOK = false; console.log("        arid key entry in " + id + " should be " + want); }
   }
-  ok(aridKeyOK, "the key names the arid override only in periods that use it");
-  let terrainOK = true;
-  for (let i = 0; i < ids.length; i++){
-    run("setPeriod(" + i + ", true); tMix = 1; draw();");
-    const ds = [...doc.querySelectorAll("#gTerrain path")].map(p => p.getAttribute("d") || "");
-    const want = ids[i] === "cam" ? 1 : 3;          // the Cambrian has only its shallow seas
-    if (ds.length < want || ds.some(d => /NaN/.test(d)) || !doc.querySelectorAll("#terrainKey li").length){
-      terrainOK = false; console.log("        terrain problem in " + ids[i], ds.length);
-    }
+  ok(aridKeyOK, "the key names the arid ground only in periods that use it");
+  run("setPeriod(" + ids.indexOf("now") + ", true); draw();");
+  /* jsdom has no canvas, so this is also the fallback a browser without one would show */
+  ok((doc.querySelector("#gPlain").getAttribute("d") || "").length > 5000 && !/NaN/.test(doc.querySelector("#gPlain").getAttribute("d")), "today draws the real coastline");
+  /* the reason this map exists: every one of these was open water before */
+  const dry = run(`(function(){
+    const on = (lon, lat) => COAST.some(a => {
+      let c = false;
+      for (let i = 0, j = a.length - 2; i < a.length; j = i, i += 2)
+        if ((a[i+1] > lat) !== (a[j+1] > lat) && lon < (a[j] - a[i]) * (lat - a[i+1]) / (a[j+1] - a[i+1]) + a[i]) c = !c;
+      return c;
+    });
+    return [["Japan",138,36],["Korea",128,36.5],["Philippines",121,16],["Borneo",114,1],["Sumatra",102,-1],["Java",110,-7.3],
+            ["Sulawesi",120,-3],["Sri Lanka",80.8,7.5],["Iran",54,33],["Turkey",33,39],["Kazakhstan",67,47],["Afghanistan",66,34],
+            ["Malaysia",102,4],["Taiwan",121,23.8],["Kamchatka",159,55],["New Guinea",142,-6],["New Zealand",171,-43.5]]
+      .filter(p => !on(p[1], p[2])).map(p => p[0]).join(", ");
+  })()`);
+  ok(dry === "", "Asia and its islands are all on the map" + (dry ? ": missing " + dry : ""));
+  ok(!doc.getElementById("todayCtl").hidden && doc.querySelectorAll("#todayCtl [data-map]").length === run("TODAY_VIEWS.length"), "today offers its maps");
+  for (const id of run("TODAY_VIEWS.map(v => v.id)")){
+    click(doc.querySelector('[data-map="' + id + '"]'));
+    ok(doc.querySelectorAll("#terrainKey li").length === run("TODAY_VIEWS.find(v => v.id === '" + id + "').key.length") &&
+       doc.querySelector("#todayNote a[href^='sources.html#s']") && fs.existsSync(path.join(root, "img/today", id + ".js")),
+       "the " + id + " map has its image, a key and sources");
   }
-  ok(terrainOK, "every period draws terrain and a colour key");
-  ok(doc.querySelectorAll("#landClip path").length === 13 && doc.getElementById("gTerrain").getAttribute("clip-path") === "url(#landClip)", "terrain is clipped to the coastline");
-  run("setPeriod(" + ids.indexOf("now") + ", true); tMix = 1; draw();");
-  ok([...doc.querySelectorAll("#terrainKey li")].some(li => /Rivers/.test(li.textContent)), "today's key lists rivers");
-  run("setPeriod(" + ids.indexOf("per") + ", true); tMix = 1; draw();");
-  ok(![...doc.querySelectorAll("#terrainKey li")].some(li => /Rivers/.test(li.textContent)) &&
-     [...doc.querySelectorAll("#terrainKey li")].some(li => /Desert/.test(li.textContent)), "the Permian key lists desert and no rivers");
+  click(doc.querySelector('[data-map="satellite"]'));
+  click(doc.getElementById("togBounds")); run("draw();");
+  ok([...doc.querySelectorAll("#gBound path")].every(p => p.getAttribute("d").length > 100 && !/NaN/.test(p.getAttribute("d"))) &&
+     /colliding/.test(doc.getElementById("terrainKey").textContent), "plate boundaries draw and are named in the key");
+  click(doc.getElementById("togBounds"));
+  run("setPeriod(" + ids.indexOf("per") + ", true); draw();");
+  ok(![...doc.querySelectorAll("#terrainKey li")].some(li => /Satellite|ocean floor/.test(li.textContent)) && doc.getElementById("mapChips").hidden &&
+     [...doc.querySelectorAll("#terrainKey li")].some(li => /Desert/.test(li.textContent)), "the Permian key lists desert, and today's maps are put away");
   click(doc.getElementById("togTerrain"));
   run("draw();");
-  ok(doc.getElementById("gTerrain").style.display === "none" && doc.getElementById("terrainKey").hidden, "Terrain toggle hides the colouring and its key");
+  ok(doc.getElementById("terrainKey").parentNode.hidden && doc.getElementById("todayCtl").hidden, "Terrain toggle hides the key");
   click(doc.getElementById("togTerrain"));
   const r0 = run("R");
   click(doc.getElementById("zoomIn"));
@@ -151,40 +165,34 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 
   console.log("labels");
   const labelTexts = () => [...doc.querySelectorAll("#gLabel text")].map(t => t.textContent);
-  run("setPeriod(" + ids.indexOf("per") + ", true); tMix = 1; draw();");
+  run("setPeriod(" + ids.indexOf("per") + ", true); draw();");
   ok(labelTexts().includes("now the Appalachian Mts."), 'Permian globe carries "now the Appalachian Mts."');
   ok(labelTexts().includes("PANGAEA") && labelTexts().includes("Paleo-Tethys"), "Permian names Pangaea and the Paleo-Tethys");
-  run("setPeriod(" + ids.indexOf("now") + ", true); tMix = 1; draw();");
+  run("setPeriod(" + ids.indexOf("now") + ", true); draw();");
   ok(labelTexts().includes("Appalachian Mts.") && !labelTexts().some(t => /^now /.test(t)), 'today the landmarks drop the word "now"');
-  ok(run("LANDMARKS.every(m => PLATES[m.plate] && /^(mountain|forest|desert|ice|region|city)$/.test(m.kind))") &&
-     run("PERIODS.every(p => PERIOD_LABELS[p.id] && PERIOD_LABELS[p.id].lands.every(l => PLATES[l.plate]))"),
-     "landmarks and period labels reference real plates");
-  /* every ocean label must sit over open water, at least 5 degrees from land */
+  ok(run("LANDMARKS.every(m => isFinite(m.lon) && /^(mountain|forest|desert|ice|region|city)$/.test(m.kind))") &&
+     run("PERIODS.every(p => PERIOD_LABELS[p.id] && PERIOD_LABELS[p.id].lands.every(l => l.at || isFinite(l.lon)))"),
+     "landmarks and period labels have places");
+  /* every ocean label must sit over open water, at least 5 degrees from the crust */
   const wet = run(`(function(){
     const dot = (a, b) => a[0]*b[0] + a[1]*b[1] + a[2]*b[2], bad = [];
-    for (const P of PERIODS){
-      const rings = [];
-      for (const k of PLATE_IDS){
-        const q = P.plates[k], T = plateTransform(PLATES[k].home, q[0], q[1], q[2]);
-        for (const r of PLATES[k].vecs) rings.push(r.map(T));
-      }
-      for (const o of PERIOD_LABELS[P.id].oceans){
-        const pt = vec(o.at[0], o.at[1]);
-        const u = norm(cross(Math.abs(pt[2]) > .9 ? [1,0,0] : [0,0,1], pt)), w = cross(pt, u);
-        let inside = false, near = 180;
-        for (const r of rings){
-          let ang = 0;
-          for (let i = 0; i < r.length; i++){
-            const a = r[i], b = r[(i + 1) % r.length];
-            near = Math.min(near, Math.acos(Math.min(1, dot(a, pt))) / D);
-            if (dot(a, pt) < .05 || dot(b, pt) < .05) continue;
-            const ax = dot(a, u)/dot(a, pt), ay = dot(a, w)/dot(a, pt), bx = dot(b, u)/dot(b, pt), by = dot(b, w)/dot(b, pt);
-            ang += Math.atan2(ax*by - ay*bx, ax*bx + ay*by);
-          }
-          if (Math.abs(ang) > Math.PI) inside = true;
+    for (const P of PERIODS) if (P.id !== "now") for (const o of PERIOD_LABELS[P.id].oceans){
+      let inside = false, near = 180;
+      for (const u of MOTION.outlines){
+        const pc = MOTION.pieces[u.piece]; if (P.ma > pc.first) continue;
+        const q = MOTION.turn(pc.motion, P.ma), pt = MOTION.spin([-q[0], -q[1], -q[2], q[3]], vec(o.at[0], o.at[1]));
+        const e = norm(cross(Math.abs(pt[2]) > .9 ? [1,0,0] : [0,0,1], pt)), w = cross(pt, e);
+        let ang = 0, best = -1;
+        for (let i = 0; i < u.pts.length; i++){
+          const a = u.pts[i], b = u.pts[(i + 1) % u.pts.length];
+          best = Math.max(best, dot(a, pt));
+          const ax = dot(a, e), ay = dot(a, w), bx = dot(b, e), by = dot(b, w);
+          ang += Math.atan2(ax*by - ay*bx, ax*bx + ay*by);
         }
-        if (inside || near < 5) bad.push(P.id + " " + o.text);
+        near = Math.min(near, Math.acos(Math.min(1, best)) / D);
+        if (best > .5 && Math.abs(ang) > Math.PI) inside = true;
       }
+      if (inside || near < 5) bad.push(P.id + " " + o.text + " " + near.toFixed(1));
     }
     return bad.join(", ");
   })()`);
@@ -199,25 +207,70 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(panel.querySelector(".p-head") && panel.querySelectorAll(".site-btn").length > 0, "period overview renders");
   const facts = [...panel.querySelectorAll(".facts .k")].map(n => n.textContent);
   ok(facts[facts.length - 1] === "Rock record", "facts list ends with Rock record");
+  ok(run("PERIODS[NOW].sites.every(s => REGIONS.includes(s.region) && s.sources.length)") && panel.querySelectorAll(".region").length === run("REGIONS.length") &&
+     panel.querySelectorAll(".site-btn").length === run("PERIODS[NOW].sites.length"), "today lists " + run("PERIODS[NOW].sites.length") + " places by region, each with sources");
   click(panel.querySelector(".site-btn"));
+  ok(panel.querySelectorAll(".reading li a[href^='https:']").length === run("PERIODS[NOW].sites[0].sources.length") && /In the past/.test(panel.textContent),
+     "a place today lists its papers in full");
   ok(panel.querySelector(".thennow") && run("mode") === "site", "site detail renders with then/now");
   click(panel.querySelector(".back"));
   ok(run("mode") === "period", "back returns to the overview");
 
-  console.log("where the globe and the published reconstructions differ");
-  /* the tool corrects its text against published work but keeps its own plate poses,
-     so the two can disagree; the reader should see both numbers, not just one */
+  console.log("motion through time");
+  /* latitudes that the plate model must reproduce; a wrong rotation or a wrong piece shows up here */
+  const latOf = (lon, lat, age) => run("lonLat(MOTION.where({lon:" + lon + ",lat:" + lat + "}," + age + "))[1]");
+  for (const [name, lon, lat, age, want] of [["the Sahara", 3, 26, 445, -80], ["Rhynie", -2.8, 57.4, 385, -19], ["Joggins", -64.4, 45.7, 310, -2],
+        ["Ischigualasto", -68, -30.2, 220, -43], ["Morrison", -109, 40.4, 155, 34], ["northern India", 76, 28, 50, 5]])
+    ok(Math.abs(latOf(lon, lat, age) - want) < 4, name + " stands near " + Math.abs(want) + "° " + (want < 0 ? "south" : "north") + " at " + age + " Ma");
+  ok(run("PERIODS.every(p => [].concat(p.sites, p.id === 'now' ? [] : ANIMALS[p.id] || []).every(s => { const v = MOTION.where(s, p.ma); return v.every(isFinite) && Math.abs(Math.hypot(v[0], v[1], v[2]) - 1) < 1e-3; }))"),
+     "every site and animal has a position in its own period");
+  ok(run("[[139,36],[110,-7],[53,33],[33,39],[67,47],[121,24]].every(p => { const v = MOTION.where({lon:p[0], lat:p[1]}, 0); return Math.abs(lonLat(v)[0] - p[0]) < .1; })"), "today the crust sits at home");
+  ok(run("Math.abs(lonLat(MOTION.where({lon:-74, lat:40.7}, -250))[0] - lonLat(MOTION.where({lon:-7, lat:32}, -250))[0]) < 40"), "in the future globe the Atlantic has closed");
+  /* the model steps every ten million years; the smoothing between steps must leave each period where the model puts it */
+  const steady = run(`(function(){
+    const W = [[-98,45],[20,5],[78,20],[134,-25],[110,28]].map(p => ({ lon:p[0], lat:p[1] })), ages = PERIODS.map(p => p.ma);
+    const gap = (a, b) => Math.hypot(a[0]-b[0], a[1]-b[1], a[2]-b[2]) / D;
+    const held = ages.map(a => W.map(w => MOTION.where(w, a)));
+    MOTION.holdAt([]);
+    const shift = Math.max(...ages.map((a, i) => Math.max(...W.map((w, k) => gap(MOTION.where(w, a), held[i][k])))));
+    MOTION.holdAt(ages);
+    let back = 0; for (const a of [0, 33, 120, 415, 510]) back = Math.max(back, Math.abs(MOTION.ageAfter(MOTION.travelled(a)) - a));
+    return [shift, back];
+  })()`);
+  ok(steady[0] < .01, "smoothing leaves every period exactly where the model puts it");
+  ok(steady[1] < .01, "the pacing of a trip leads back to the same age");
   const bodyOf = (pid, title) => run("PERIODS.find(p => p.id === " + JSON.stringify(pid) +
     ").sites.find(s => s.title === " + JSON.stringify(title) + ").body");
   const rhynie = bodyOf("dev", "Rhynie chert");
-  ok(/about 25° south/.test(rhynie) && /this globe draws it at about 9° south/.test(rhynie),
+  ok(/about 25° south/.test(rhynie) && /this globe draws it at about 19° south/.test(rhynie),
      "the Rhynie site gives the published latitude and the one this globe draws");
-  const caled = bodyOf("sil", "The Caledonian collision");
-  ok(/already closed/.test(caled) && /this globe still draws/.test(caled),
-     "the Caledonian site says the globe draws the ocean open where the reconstruction closes it");
   ok(/Published reconstructions disagree/.test(doc.querySelector(".about").textContent) &&
      /10 to 20 degrees/.test(doc.querySelector(".about").textContent),
      "the About dialog explains how far reconstructions differ");
+
+  console.log("time slider, temperature and stories");
+  const slider = doc.getElementById("ageSlider");
+  run("scrub(timeX(120))"); run("draw();");
+  ok(Math.abs(run("age") - 120) < 2 && run("PERIODS[idx].id") === "cre", "the slider stops between two painted ages and names the period");
+  ok(slider && doc.querySelectorAll("#climate path").length >= 2 && !/NaN/.test(doc.getElementById("climate").innerHTML) &&
+     run("CLIMATE.length") > 80, "the temperature chart draws its line and band");
+  ok(run("EXTINCTIONS.length") === 5 && run("EXTINCTIONS.every(e => e.sources.length && e.places.length && e.cause.length > 60)"), "five extinctions, each with a cause, places and sources");
+  click(doc.getElementById("modeStories"));
+  const pnl = doc.getElementById("panel");
+  ok(run("mode") === "story" && pnl.querySelectorAll("button").length >= run("STORIES.length"), "Stories lists " + run("STORIES.length") + " threads");
+  let storiesOK = true;
+  for (const id of run("STORIES.map(s => s.id)")){
+    run("renderStory(" + JSON.stringify(id) + ")");
+    const want = run("STORIES.find(s => s.id === " + JSON.stringify(id) + ").sources.length");
+    if (pnl.querySelectorAll(".reading li a[href^='https:']").length < want || !/argued|debate|uncertain|less certain|range|correlation|finds|forecast|team|disputed|model/i.test(pnl.textContent)){ storiesOK = false; console.log("        story problem: " + id); }
+  }
+  run("renderStory('coal')"); click(pnl.querySelector(".steps .go")); run("tMix = 1; age = ageTo; draw();");
+  const spot = run("highlights.map(h => { const s = project(MOTION.where(h.place, 310)); return !s[2] || h.g.getAttribute('transform') === 'translate(' + s[0].toFixed(1) + ',' + s[1].toFixed(1) + ')'; })");
+  ok(spot.length === 3 && spot.every(Boolean), "highlighted places are drawn on the ground they belong to");
+  ok(storiesOK, "every story opens, lists its papers and says how sure it is");
+  ok(run("STORIES.every(s => s.sources.length && s.sure && s.body.length && (s.extinctions || s.steps.every(t => isFinite(t.age) && t.places.length)))"), "every story has text, steps, sources and a note on certainty");
+  ok(run("SOURCES.filter(s => s.lang).length") >= 9, run("SOURCES.filter(s => s.lang).length") + " sources in languages other than English say so");
+  click(doc.getElementById("modeStories"));
   const aboutSrc = doc.querySelector('.about p.src[data-src]');
   ok(aboutSrc && aboutSrc.querySelectorAll('a[href^="sources.html#s"]').length >= 4,
      "that paragraph carries its own numbered sources");
@@ -227,6 +280,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(run("mode") === "compare" && doc.getElementById("modeCompare").getAttribute("aria-pressed") === "true", "Comparisons chip opens the mode");
   ok(panel.querySelectorAll(".grp-title").length === 2, "two groups");
   ok(panel.querySelectorAll(".cmp").length === run("COMPARISONS.length"), "all " + run("COMPARISONS.length") + " comparisons listed");
+  ok(run("COMPARISONS.filter(c => c.table).every(c => c.table.cols.length === c.places.length && c.table.rows.every(r => r.length === c.places.length + 1))") &&
+     panel.querySelectorAll(".cmp-table").length === run("TODAY_COMPARISONS.length"), "comparison tables have a figure for every place");
   click(panel.querySelector('.cmp[data-id="mesosaurus"] .go'));
   ok(run("PERIODS[idx].id") === "per", "Mesosaurus switches the globe to the Permian");
   run("tMix = 1; draw();");
@@ -268,14 +323,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok(run("mode") === "period" && /Forests appear/.test(panel.textContent), "back returns to the Devonian overview");
 
   console.log("panel: animals");
-  run("setPeriod(" + ids.indexOf("dev") + ", true); tMix = 1; draw();");
+  run("setPeriod(" + ids.indexOf("dev") + ", true); draw();");
   click(doc.getElementById("modeAnimals"));
   ok(run("mode") === "animals" && panel.querySelectorAll(".animal").length === run("ANIMALS.dev.length"), "Animals chip lists the Devonian animals");
   ok(run(`Object.keys(ANIMALS).every(k => PERIODS.some(p => p.id === k) && ANIMALS[k].every(a =>
-          PLATES[a.plate] && isFinite(a.lon) && isFinite(a.lat) && /^(marine|freshwater|land|air)$/.test(a.habitat) &&
+          isFinite(a.lon) && isFinite(a.lat) && /^(marine|freshwater|land|air)$/.test(a.habitat) &&
           a.genus && a.group && a.environment && a.size && a.matters && a.place && a.sources.length >= 1 &&
           (!a.site || PERIODS.find(p => p.id === k).sites.some(s => s.title === a.site))))`),
-     "every animal has a plate, habitat, texts and sources, and links only to a site of its own period");
+     "every animal has a place, habitat, texts and sources, and links only to a site of its own period");
   const imgs = run("[].concat(...Object.keys(ANIMALS).map(k => ANIMALS[k])).filter(a => a.img).map(a => a.img)");
   ok(imgs.every(i => fs.existsSync(path.join(root, i))) && imgs.every(i => run("SILHOUETTES.some(x => x.file === " + JSON.stringify(i) + " && /^CC0|^CC BY \\d/.test(x.licence))")),
      imgs.length + " silhouettes exist on disk and each is credited under CC0 or CC BY");
@@ -298,14 +353,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
      run("Object.keys(GLOSSARY).length") + " glossary entries, each with a definition and sources");
   /* every term must actually occur in the prose, or it is dead weight */
   const unused = run(`(function(){
-    const hay = (JSON.stringify([PERIODS, COMPARISONS, COLUMNS, ANIMALS]) + ${JSON.stringify(FOOTER)}).toLowerCase();
+    const hay = (JSON.stringify([PERIODS, COMPARISONS, COLUMNS, ANIMALS, STORIES]) + ${JSON.stringify(FOOTER)}).toLowerCase();
     return Object.keys(GLOSSARY).filter(k => {
       const forms = [k, k + "s"].concat(GLOSSARY[k].also || []);
       return !forms.some(f => hay.indexOf(f.toLowerCase()) >= 0);
     });
   })()`);
   ok(unused.length === 0, "every glossary term appears in the prose" + (unused.length ? ": " + unused.join(", ") : ""));
-  run("setPeriod(" + ids.indexOf("cam") + ", true); tMix = 1; draw();");
+  run("setPeriod(" + ids.indexOf("cam") + ", true); draw();");
   ok(run("PERIODS.find(p => p.id === 'cam').body.join(' ')").indexOf("These are the first hard parts in the fossil record, and they are why fossils become common from this point on: soft bodies rot, shells do not.") > 0,
      "the Cambrian overview explains what hard parts are");
   const terms = [...panel.querySelectorAll("button.term")];
@@ -342,6 +397,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     PERIODS.forEach(p => { take("period " + p.id, p.sources); p.sites.forEach(s => take("site " + s.title, s.sources)); });
     COMPARISONS.forEach(c => take("comparison " + c.id, c.sources));
     COLUMNS.forEach(c => { take("column " + c.id, c.sources); c.layers.forEach(L => take("layer " + L.name, L.sources)); });
+    STORIES.forEach(s => take("story " + s.id, s.sources)); EXTINCTIONS.forEach(e => take("extinction " + e.id, e.sources));
+    Object.keys(LOOKS).forEach(k => take("look " + k, LOOKS[k].sources));
     if (typeof ANIMALS !== "undefined") Object.keys(ANIMALS).forEach(k => ANIMALS[k].forEach(a => take("animal " + a.genus, a.sources)));
     return out;
   })()`);

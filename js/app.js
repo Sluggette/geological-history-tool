@@ -3,14 +3,18 @@ const svg = document.getElementById("globe");
 const NS = "http://www.w3.org/2000/svg";
 const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-let idx = PERIODS.length - 1;      // start at Today
-let fromIdx = idx, tMix = 1;        // drift interpolation
-/* pacing: plate drift and camera moves in milliseconds, spin in degrees per
+const NOW = PERIODS.findIndex(p => p.id === "now");
+let idx = NOW;                     // start there
+let fromIdx = idx, tMix = 1;        // the trip from one period to the next, 0 to 1
+let age = 0, ageFrom = 0, ageTo = 0;   // what the globe shows, in millions of years ago; negative is the future
+/* pacing: plate drift (longer when the ground has farther to go) and camera moves in milliseconds, spin in degrees per
    second (timed, so a 120 Hz screen does not spin twice as fast)           */
-const DRIFT_MS = 3000, CAM_MS = 1800, SPIN_DEG_S = 1.65, PLAY_MS = 7000;
+const DRIFT_MS = 2400, DRIFT_DEG = 45, DRIFT_MAX = 8000, CAM_MS = 1800, SPIN_DEG_S = 1.65, PLAY_MS = 7000;
 let driftStart = 0, driftDur = reduced ? 1 : DRIFT_MS, lastFrame = 0;
-let camTarget = null, camStart = 0, camFrom = null;
+MOTION.holdAt(PERIODS.map(p => p.ma));
+let camTarget = null, camStart = 0, camFrom = null, camDur = CAM_MS;
 let spinning = !reduced, dragging = false, playing = false, playTimer = null;
+let todayView = "satellite", showBounds = false, frameDt = 16;
 let showIce = true, showGrid = true, showLabels = true, showTerrain = true;
 const R0 = R, ZOOM_MAX = 4;
 let zoom = 1, zoomTarget = 1;
@@ -26,9 +30,7 @@ function el(tag, attrs, parent){
   return e;
 }
 function shortDelta(d){ while (d > 180) d -= 360; while (d < -180) d += 360; return d; }
-function lerpPose(a, b, t){
-  return [ a[0] + shortDelta(b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + shortDelta(b[2]-a[2])*t ];
-}
+const glide = t => .5 - .5 * Math.cos(Math.PI * t);       // gentler than `ease`, for the plates and the camera
 const ease = t => t < .5 ? 4*t*t*t : 1 - Math.pow(-2*t+2, 3)/2;
 
 /* ===================== scaffolding ===================== */
@@ -47,16 +49,19 @@ const discs = [
   [el("circle", { cx:CX, cy:CY, r:R+16, fill:"none", stroke:"#1A2833", "stroke-width":1 }, svg), 16],
   [el("circle", { cx:CX, cy:CY, r:R, fill:"url(#oceanG)" }, svg), 0]
 ];
+const oceanDisc = discs[1][0];
+/* land as plain shapes: seen while the imagery loads, and where it cannot be drawn */
+const gPlain = el("path", { id:"gPlain", fill:"#B9A57C", stroke:"#7E6642", "stroke-width":".6", "pointer-events":"none" }, svg);
+const COAST_VECS = COAST.map(unflat), BOUND_VECS = BOUNDARY_KINDS.map(b => BOUNDARIES[b.id].map(unflat));
+function unflat(a){ const out = []; for (let i = 0; i < a.length; i += 2) out.push(vec(a[i], a[i+1])); return out; }
 const gGrid  = el("g", { id:"gGrid", fill:"none", stroke:"#4D8FAE", "stroke-opacity":".2",
                          "stroke-width":".8" }, svg);
 const gEq    = el("path", { fill:"none", stroke:"#7FD0E8", "stroke-opacity":".34",
                             "stroke-width":"1.2", "stroke-dasharray":"5 4" }, svg);
-const gLand  = el("g", { id:"gLand" }, svg);
-const landClip = el("clipPath", { id:"landClip" }, defs);
-const gTerrain = el("g", { id:"gTerrain", "clip-path":"url(#landClip)", "pointer-events":"none" }, svg);
-const gCoast = el("g", { id:"gCoast", fill:"none", stroke:"#6E5937", "stroke-width":".9",
-                         "stroke-linejoin":"round", "pointer-events":"none" }, svg);
-const gIce   = el("g", { id:"gIce" }, svg);
+const gBound = el("g", { id:"gBound", fill:"none", "stroke-linecap":"round", "stroke-linejoin":"round", "pointer-events":"none" }, svg);
+const boundPaths = BOUNDARY_KINDS.map(b => [el("path", { stroke:"#07131B", "stroke-opacity":".5", "stroke-width":3.4 }, gBound),
+                                            el("path", { stroke:b.colour, "stroke-width":1.7 }, gBound)]);
+const gIce   = el("g", { id:"gIce", "pointer-events":"none" }, svg);
 const gLabel = el("g", { id:"gLabel", "pointer-events":"none" }, svg);
 const gMark  = el("g", { id:"gMark" }, svg);
 const gHi    = el("g", { id:"gHi", "pointer-events":"none" }, svg);
@@ -64,20 +69,8 @@ discs.push(
   [el("circle", { cx:CX, cy:CY, r:R, fill:"url(#shadeG)", "pointer-events":"none" }, svg), 0],
   [el("circle", { cx:CX, cy:CY, r:R, fill:"none", stroke:"#8FBDD4", "stroke-opacity":".22",
                   "stroke-width":1.2, "pointer-events":"none" }, svg), 0]);
+const shadeDisc = discs[2][0];
 const gPole  = el("g", { id:"gPole", "pointer-events":"none" }, svg);
-
-/* land paths, created once */
-/* each ring is drawn three times: the filled land, the clip that keeps the
-   terrain inside the coast, and the coastline stroked on top of the terrain */
-const landPaths = {}, clipPaths = {}, coastPaths = {};
-for (const id of PLATE_IDS){
-  const g = el("g", { class:"plate" }, gLand);
-  landPaths[id] = PLATES[id].rings.map(() =>
-    el("path", { fill:"#C9A97B", stroke:"#7E6642", "stroke-width":".9",
-                 "stroke-linejoin":"round" }, g));
-  clipPaths[id]  = PLATES[id].rings.map(() => el("path", {}, landClip));
-  coastPaths[id] = PLATES[id].rings.map(() => el("path", {}, gCoast));
-}
 
 /* graticule geometry */
 const MERIDIANS = [], PARALLELS = [];
@@ -115,22 +108,16 @@ const CAT_LABEL = { fossil:"Animals and fossils", forest:"Plants and forests",
                     event:"Tectonics and climate", ice:"Ice", sea:"Seas" };
 let markNodes = [], iceNodes = [];
 
-function poseOf(plate, i){ return PERIODS[i].plates[plate]; }
-function currentPose(plate){
-  const a = poseOf(plate, fromIdx), b = poseOf(plate, idx);
-  return tMix >= 1 ? b : lerpPose(a, b, ease(tMix));
-}
-
 function buildPeriod(){
   buildLabels();
-  buildTerrain();
+  buildKey();
   gMark.textContent = ""; gIce.textContent = "";
   markNodes = []; iceNodes = [];
-  for (const src of [[fromIdx, 1], [idx, 0]]){
+  for (const src of fromIdx === idx ? [[idx, 0]] : [[fromIdx, 1], [idx, 0]]){
     for (const ic of (PERIODS[src[0]].ice || [])){
       const path = el("path", { fill:"#E8F4F8", "fill-opacity":".62",
                                 stroke:"#FFFFFF", "stroke-opacity":".5", "stroke-width":".8" }, gIce);
-      iceNodes.push({ node:path, ice:ic, which:src[1] });
+      iceNodes.push({ node:path, ice:ic, leaving:src[1] === 1 });
     }
   }
   PERIODS[idx].sites.forEach((s, n) => {
@@ -150,46 +137,57 @@ function buildPeriod(){
   });
 }
 
-function draw(){
-  const poses = {};
-  for (const id of PLATE_IDS) poses[id] = currentPose(id);
+/* how much of the picture is today's own map: all of it at the present, none beyond
+   a few million years either side, where the painted crust takes over            */
+function presence(){
+  const k = Math.max(0, 1 - Math.abs(age) / 8);
+  return k * k * (3 - 2 * k);
+}
+/* the ice sheets of a period, and how far each has come or gone */
+function iceNow(){
+  if (!showIce) return [];
+  return iceNodes.map(it => ({ v:MOTION.where(it.ice, age), r:it.ice.r, node:it.node,
+                               on:tMix >= 1 ? (it.leaving ? 0 : 1) : it.leaving ? 1 - ease(tMix) : ease(tMix) }));
+}
+function drawLand(here, seen, ice){
+  const dim = (node, o) => { node.style.display = o > 0 ? "" : "none"; node.style.opacity = o; };
+  const plain = 1 - Math.max(seen.now, seen.then);
+  dim(oceanDisc, plain); dim(shadeDisc, plain);             // the painted Earth is lit by its own sun
+  dim(gPlain, plain); dim(gIce, here < 1 ? plain : 0);
+  if (plain > 0){
+    gPlain.setAttribute("d", here > .5
+      ? COAST_VECS.map(r => ringVisible(r) ? ringPath(r) : "").join("")
+      : MOTION.outlines.map(o => {
+          const p = MOTION.pieces[o.piece];
+          if (p.first < age) return "";
+          const q = MOTION.turn(p.motion, age), ring = o.pts.map(v => MOTION.spin(q, v));
+          return ringVisible(ring) ? ringPath(ring) : "";
+        }).join(""));
+    for (const c of ice){
+      const ring = capRing(c.v, c.r, 48);
+      c.node.setAttribute("d", ringVisible(ring) ? ringPath(ring) : ""); c.node.setAttribute("opacity", c.on);
+    }
+  }
+  dim(gBound, showBounds ? here : 0);
+  if (here > 0 && showBounds) BOUND_VECS.forEach((lines, k) => {
+    const d = lines.map(linePath).join("");
+    boundPaths[k].forEach(n => n.setAttribute("d", d));
+  });
+}
 
+function draw(){
   if (showGrid){
     gGrid.style.display = ""; gEq.style.display = "";
     MERIDIANS.concat(PARALLELS).forEach((pts, i) => gridPaths[i].setAttribute("d", linePath(pts)));
     gEq.setAttribute("d", linePath(EQUATOR));
   } else { gGrid.style.display = "none"; gEq.style.display = "none"; }
 
-  for (const id of PLATE_IDS){
-    const p = poses[id];
-    const T = plateTransform(PLATES[id].home, p[0], p[1], p[2]);
-    PLATES[id].vecs.forEach((ring, r) => {
-      const moved = ring.map(T);
-      const d = ringVisible(moved) ? ringPath(moved) : "";
-      landPaths[id][r].setAttribute("d", d);
-      clipPaths[id][r].setAttribute("d", d);
-      coastPaths[id][r].setAttribute("d", d);
-    });
-  }
+  const here = presence(), ice = here < 1 ? iceNow() : [];
+  drawLand(here, EARTH.draw(showTerrain ? here : -1, frameDt, age, ice), ice);
 
-  drawTerrain(poses);
-
-  gIce.style.display = showIce ? "" : "none";
-  if (showIce) for (const it of iceNodes){
-    const p = poses[it.ice.plate];
-    const T = plateTransform(PLATES[it.ice.plate].home, p[0], p[1], p[2]);
-    const centre = T(vec(it.ice.lon, it.ice.lat));
-    const ring = capRing(centre, it.ice.r, 48);
-    it.node.setAttribute("d", ringVisible(ring) ? ringPath(ring) : "");
-    const k = it.which ? (1 - ease(tMix)) : ease(tMix);
-    it.node.setAttribute("opacity", tMix >= 1 ? (it.which ? 0 : 1) : k);
-  }
-
-  const appear = ease(Math.max(0, Math.min(1, (tMix - .45) / .55)));
+  const appear = ease(Math.max(0, Math.min(1, (tMix - .7) / .3)));
   for (const m of markNodes){
-    const p = poses[m.site.plate];
-    const T = plateTransform(PLATES[m.site.plate].home, p[0], p[1], p[2]);
-    const s = project(T(vec(m.site.lon, m.site.lat)));
+    const s = project(MOTION.where(m.site, age));
     m.g.setAttribute("transform", "translate(" + s[0].toFixed(1) + "," + s[1].toFixed(1) + ")");
     const on = s[2] ? appear : 0;
     m.g.setAttribute("opacity", on);
@@ -200,8 +198,8 @@ function draw(){
     m.dot.setAttribute("r", sel ? 6 : 4.6);
   }
 
-  drawLabels(poses, appear);
-  drawHighlights(poses);
+  drawLabels(appear);
+  drawHighlights();
 
   /* pole pins */
   gPole.textContent = "";
@@ -220,13 +218,16 @@ function draw(){
 /* ===================== animation loop ===================== */
 function frame(now){
   const dt = lastFrame ? Math.min(100, now - lastFrame) : 16;
-  lastFrame = now;
+  lastFrame = now; frameDt = dt;
   if (tMix < 1){
-    tMix = Math.min(1, (now - driftStart) / driftDur);
+    tMix = Math.max(0, Math.min(1, (now - driftStart) / driftDur));
+    age = tMix === 1 ? ageTo : tMix === 0 ? ageFrom : MOTION.ageAfter(roadFrom + (roadTo - roadFrom) * glide(tMix));
+    showAge();
+    if (tMix === 1) lookAhead();
   }
   if (camTarget){
-    const k = Math.min(1, (now - camStart) / (reduced ? 1 : CAM_MS));
-    const e = ease(k);
+    const k = Math.max(0, Math.min(1, (now - camStart) / (reduced ? 1 : camDur)));
+    const e = glide(k);
     viewLon = camFrom[0] + shortDelta(camTarget[0] - camFrom[0]) * e;
     viewLat = camFrom[1] + (camTarget[1] - camFrom[1]) * e;
     if (k >= 1) camTarget = null;
@@ -259,6 +260,21 @@ function sourcesLine(list){
   return '<p class="src">Sources: ' + sourceLinks(list) + '</p>';
 }
 
+/* the same sources written out, for readers who want to go to the papers */
+function readingList(list){
+  return '<details class="reading"><summary>Read the research (' + list.length + ')</summary><ul>' + list.map(n => {
+    const s = sourceByNumber(n);
+    return '<li>' + esc(s.authors) + (s.year ? ' (' + s.year + '). ' : '. ') + '<a href="' + esc(s.url).replace(/"/g, "&quot;") +
+      '" target="_blank" rel="noopener">' + esc(s.title) + '</a>. ' + esc(s.container) + '.' + (s.lang ? ' In ' + esc(s.lang) + '.' : '') + '</li>';
+  }).join("") + '</ul></details>';
+}
+
+function siteItem(s, n){
+  return '<li><button class="site-btn" data-n="' + n + '">' +
+    '<span class="pin" style="background:' + CAT_COLOUR[s.cat] + '"></span>' +
+    '<span><span class="st">' + esc(s.title) + '</span><br>' +
+    '<span class="sd">' + esc(s.sub) + '</span></span></button></li>';
+}
 function renderPeriod(){
   const p = PERIODS[idx];
   selected = null;
@@ -272,12 +288,10 @@ function renderPeriod(){
       '<li><span class="k">' + esc(f[0]) + '</span><span class="v">' + gloss(f[1]) + '</span></li>'
     ).join("") + '</ul>' +
     '<p class="sites-title">Places on this globe. Click a marker or a name.</p>' +
-    '<ul class="sites">' + p.sites.map((s, n) =>
-      '<li><button class="site-btn" data-n="' + n + '">' +
-      '<span class="pin" style="background:' + CAT_COLOUR[s.cat] + '"></span>' +
-      '<span><span class="st">' + esc(s.title) + '</span><br>' +
-      '<span class="sd">' + esc(s.sub) + '</span></span></button></li>'
-    ).join("") + '</ul>' + sourcesLine(p.sources) + '</div>';
+    (idx === NOW
+      ? REGIONS.map(r => '<h3 class="region">' + esc(r) + '</h3><ul class="sites">' +
+          p.sites.map((s, n) => s.region === r ? siteItem(s, n) : "").join("") + '</ul>').join("")
+      : '<ul class="sites">' + p.sites.map(siteItem).join("") + '</ul>') + sourcesLine(p.sources) + '</div>';
   panel.querySelectorAll(".site-btn").forEach(b =>
     b.addEventListener("click", () => selectSite(+b.dataset.n)));
   panel.scrollTop = 0;
@@ -294,13 +308,13 @@ function renderSite(n){
     '<p class="p-sub">' + esc(s.sub) + '</p>' +
     '<p class="p-body">' + gloss(s.body) + '</p>' +
     '<div class="thennow">' +
-    '<div class="tn"><h4>' + p.ma + ' million years ago</h4>' +
+    '<div class="tn"><h4>' + (p.ma > 0 ? p.ma + ' million years ago' : 'In the past') + '</h4>' +
       '<div class="scene">' + iconSVG(s.then.icon, CAT_COLOUR[s.cat]) + '</div>' +
       '<p class="where">' + esc(s.then.where) + '</p><p>' + esc(s.then.text) + '</p></div>' +
     '<div class="tn"><h4>Today</h4>' +
       '<div class="scene">' + iconSVG(s.now.icon, "#8FA3B0") + '</div>' +
       '<p class="where">' + esc(s.now.where) + '</p><p>' + esc(s.now.text) + '</p></div>' +
-    '</div>' + sourcesLine(s.sources) + '</div>';
+    '</div>' + sourcesLine(s.sources) + (idx === NOW ? readingList(s.sources) : "") + '</div>';
   panel.querySelector(".back").addEventListener("click", renderPeriod);
   panel.scrollTop = 0;
 }
@@ -310,136 +324,42 @@ function selectSite(n){
   selected = n;
   renderSite(n);
   const s = PERIODS[idx].sites[n];
-  const p = poseOf(s.plate, idx);
-  const T = plateTransform(PLATES[s.plate].home, p[0], p[1], p[2]);
-  const v = norm(T(vec(s.lon, s.lat)));
-  const lon = Math.atan2(v[1], v[0]) / D;
-  const lat = Math.asin(Math.max(-1, Math.min(1, v[2]))) / D;
-  camFrom = [viewLon, viewLat]; camStart = performance.now();
-  camTarget = [lon, Math.max(-72, Math.min(72, lat))];
+  goToPeriodAge();
+  const [lon, lat] = lonLat(MOTION.where(s, PERIODS[idx].ma));
+  sail(lon, Math.max(-72, Math.min(72, lat)), tMix < 1);
   hideHint();
 }
 
-/* ===================== terrain =====================
-   Colours the land. Past periods use climate belts fixed to the globe, drawn
-   as nested caps around each pole, so a continent changes colour as it
-   drifts. Today uses real land cover. Everything is clipped to the coast.   */
-let terrainNodes = [];
+/* ===================== the colour key ===================== */
 const terrainKey = document.getElementById("terrainKey");
+const todayCtl = document.getElementById("todayCtl"), todayNote = document.getElementById("todayNote");
+function keyItem(kind, colour, name){ return '<li><i class="' + kind + '" style="--c:' + colour + '"></i>' + esc(name) + '</li>'; }
 
-function mixHex(a, b, t){
-  const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
-  const ch = sh => Math.round(((pa >> sh) & 255) * (1 - t) + ((pb >> sh) & 255) * t);
-  return "#" + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
-}
-/* add points along each edge so that long edges follow the sphere */
-function densify(pts, closed){
-  const out = [], n = pts.length, last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++){
-    const a = vec(pts[i][0], pts[i][1]), p = pts[(i + 1) % n], b = vec(p[0], p[1]);
-    const gap = Math.acos(Math.max(-1, Math.min(1, a[0]*b[0] + a[1]*b[1] + a[2]*b[2]))) / D;
-    const steps = Math.max(1, Math.ceil(gap / 4));
-    for (let k = 0; k < steps; k++){
-      const t = k / steps;
-      out.push(norm([a[0] + (b[0]-a[0])*t, a[1] + (b[1]-a[1])*t, a[2] + (b[2]-a[2])*t]));
-    }
-  }
-  if (!closed){ const e = pts[n - 1]; out.push(vec(e[0], e[1])); }
-  return out;
-}
-
-function buildTerrain(){
-  gTerrain.textContent = ""; terrainNodes = [];
-  const p = PERIODS[idx], belts = BELTS[p.id], key = [];
-  const base = !showTerrain ? BIOMES.bare.colour
-             : belts ? BIOMES[belts.find(b => b[0] < 0 && b[1] > 0)[2]].colour : BIOMES.open.colour;
-  for (const id of PLATE_IDS) for (const node of landPaths[id]) node.setAttribute("fill", base);
-  terrainKey.hidden = !showTerrain;
+function buildKey(){
+  const p = PERIODS[idx], look = LOOKS[p.id];
+  document.getElementById("mapChips").hidden = idx !== NOW;
+  document.getElementById("ctlMap").textContent = idx === NOW ? "Today's map" : "This picture";
+  document.getElementById("togIce").disabled = idx === NOW;       // the imagery carries its own ice
+  todayCtl.hidden = !showTerrain;
   terrainKey.parentNode.hidden = !showTerrain;
-  if (!showTerrain) return;
-  const seen = {};
-  const note = (colour, name, kind) => { if (!seen[name]){ seen[name] = 1; key.push([colour, name, kind || "fill"]); } };
-
-  if (belts){
-    /* caps run from the equatorial belt outward; each boundary is softened
-       by three caps that step from one colour to the next                  */
-    const mid = belts.findIndex(b => b[0] < 0 && b[1] > 0);
-    const cap = (pole, lat, colour) => terrainNodes.push({
-      node: el("path", { fill:colour }, gTerrain),
-      ring: capRing(vec(0, pole), 90 - Math.abs(lat), 72) });
-    for (const dir of [1, -1]){
-      for (let i = mid + dir; i >= 0 && i < belts.length; i += dir){
-        const from = BIOMES[belts[i - dir][2]].colour, to = BIOMES[belts[i][2]].colour;
-        const edge = dir > 0 ? belts[i][0] : belts[i][1];
-        [-2, 0, 2].forEach((off, k) => cap(90 * dir, edge + off * dir, mixHex(from, to, (k + 1) / 3)));
-      }
-    }
-    belts.map(b => b[2]).filter((b, i, all) => all.indexOf(b) === i)
-      .sort((a, b) => Object.keys(BIOMES).indexOf(a) - Object.keys(BIOMES).indexOf(b))
-      .forEach(b => note(BIOMES[b].colour, BIOMES[b].name));
-    /* regions the rocks show were arid, whatever belt they sat in */
-    for (const o of (ARID_OVERRIDES[p.id] || [])){
-      terrainNodes.push({ node: el("path", { fill:BIOMES.aridRock.colour, "fill-opacity":".94" }, gTerrain),
-                          plate: o.plate, ring: densify(o.pts, true) });
-      note(BIOMES.aridRock.colour, BIOMES.aridRock.name);
-    }
-  } else {
-    note(BIOMES.open.colour, BIOMES.open.name);
-    for (const c of LANDCOVER){
-      terrainNodes.push({
-        node: el("path", { fill:BIOMES[c.biome].colour, "fill-opacity":c.biome === "ice" ? 1 : .92 }, gTerrain),
-        plate: c.plate, ring: c.whole ? PLATES[c.plate].vecs[0] : densify(c.pts, true) });
-    }
-    ["forestT", "forestW", "boreal", "desert", "tundra", "ice"].forEach(b => note(BIOMES[b].colour, BIOMES[b].name));
-  }
-
-  for (const sea of (SEAS[p.id] || [])){
-    terrainNodes.push({ node: el("path", { fill:SEA_COLOUR, "fill-opacity":".8" }, gTerrain),
-                        plate: sea.plate, ring: densify(sea.pts, true) });
-    note(SEA_COLOUR, "Shallow sea over the continent");
-  }
-  if (!belts){
-    for (const lake of LAKES)
-      terrainNodes.push({ node: el("path", { fill:SEA_COLOUR }, gTerrain), plate: lake.plate, ring: densify(lake.pts, true) });
-    for (const r of RIVERS)
-      terrainNodes.push({ node: el("path", { fill:"none", stroke:RIVER_COLOUR, "stroke-width":1.2,
-                                             "stroke-linecap":"round", "stroke-linejoin":"round" }, gTerrain),
-                          plate: r.plate, line: densify(r.pts, false) });
-    note(RIVER_COLOUR, "Rivers and lakes", "line");
-  }
-  let ranges = 0;
-  for (const m of RANGES){
-    const a = periodIndex(m.from), b = m.to ? periodIndex(m.to) : PERIODS.length - 1;
-    if (idx < a || idx > b) continue;
-    ranges++;
-    const line = densify(m.pts, false);
-    terrainNodes.push({ node: el("path", { fill:"none", stroke:"#5A4028", "stroke-opacity":".42", "stroke-width":5,
-                                           "stroke-linecap":"round", "stroke-linejoin":"round" }, gTerrain),
-                        plate: m.plate, line });
-    terrainNodes.push({ node: el("path", { fill:"none", stroke:"#3B2A1A", "stroke-opacity":".85", "stroke-width":1.3,
-                                           "stroke-linecap":"round", "stroke-linejoin":"round",
-                                           "stroke-dasharray":"1 3.2" }, gTerrain),
-                        plate: m.plate, line });
-  }
-  if (ranges) note("#5A4028", "Mountain ranges", "range");
-
-  terrainKey.innerHTML = key.map(k =>
-    '<li><i class="' + k[2] + '" style="--c:' + k[0] + '"></i>' + esc(k[1]) + '</li>').join("");
+  if (idx === NOW) return renderTodayKey();
+  terrainKey.innerHTML = look.key.map(k => keyItem("fill", COVER[k].colour, COVER[k].name)).join("");
+  todayNote.innerHTML = '<b>' + (p.ma < 0 ? "A forecast" : "A reconstruction") + '.</b> ' + esc(look.note) + ' Sources: ' + sourceLinks(look.sources);
 }
 
-function drawTerrain(poses){
-  gTerrain.style.display = showTerrain ? "" : "none";
-  if (!showTerrain) return;
-  gTerrain.setAttribute("opacity", tMix >= 1 ? 1 : ease(tMix).toFixed(2));
-  const T = {};
-  for (const n of terrainNodes){
-    let pts = n.ring || n.line;
-    if (n.plate){
-      if (!T[n.plate]){ const p = poses[n.plate]; T[n.plate] = plateTransform(PLATES[n.plate].home, p[0], p[1], p[2]); }
-      pts = pts.map(T[n.plate]);
-    }
-    n.node.setAttribute("d", n.line ? linePath(pts) : ringVisible(pts) ? ringPath(pts) : "");
-  }
+/* ---------- today's maps ---------- */
+function renderTodayKey(){
+  const v = TODAY_VIEWS.find(x => x.id === todayView);
+  terrainKey.innerHTML = v.key.map(k => keyItem("fill", k[0], k[1])).join("") +
+    (showBounds ? BOUNDARY_KINDS.map(b => keyItem("line", b.colour, b.name)).join("") : "");
+  todayNote.innerHTML = '<b>' + esc(v.title) + '.</b> ' + esc(v.note) + ' ' +
+    'Sources: ' + sourceLinks(v.sources.concat(showBounds ? BOUNDARY_SOURCES : []));
+  todayCtl.querySelectorAll("[data-map]").forEach(b => b.setAttribute("aria-pressed", b.dataset.map === todayView));
+}
+function setTodayView(id){
+  todayView = id;
+  renderTodayKey();
+  EARTH.show(id);
 }
 
 /* ===================== labels on the globe =====================
@@ -464,7 +384,7 @@ const ICON_ALONE = { mountain:1, forest:1, desert:1, ice:1 };   // kinds that st
 let labelNodes = [], labelScale = 1;
 
 function landmarkText(m){
-  if (PERIODS[idx].ma > 0) return "now " + m.name;
+  if (idx !== NOW) return "now " + m.name;
   const t = m.name.replace(/^the /, "");
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
@@ -477,28 +397,23 @@ function buildLabels(){
     const t = el("text", {}, g);
     t.textContent = kind === "land" ? text.toUpperCase() : text;
     /* tier: names of the time, then the best-known landmarks, then the rest */
-    const tier = kind === "land" ? 0 : kind === "ocean" ? 1 : LANDMARKS.indexOf(where) < LANDMARK_TOP ? 2 : 3;
+    const tier = kind === "land" ? 0 : kind === "ocean" ? 1 : LANDMARKS.slice(0, LANDMARK_TOP).includes(where) ? 2 : 3;
     labelNodes.push({ g, t, kind, where, tier, n:labelNodes.length, chars:text.length, a:0, on:false });
   };
   (set.lands  || []).forEach(l => add("land",  l.text, l));
   (set.oceans || []).forEach(o => add("ocean", o.text, o));
-  LANDMARKS.forEach(m => add("mark", landmarkText(m), m, MARK_ICON[m.kind] || MARK_ICON.region));
+  (idx === NOW ? LANDMARKS.slice(0, LANDMARK_TOP).concat(TODAY_LANDMARKS, LANDMARKS.slice(LANDMARK_TOP)) : LANDMARKS).forEach(m => add("mark", landmarkText(m), m, MARK_ICON[m.kind] || MARK_ICON.region));
 }
 function overlaps(b, boxes){
   for (const o of boxes) if (b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) return true;
   return false;
 }
-function drawLabels(poses, appear){
+function drawLabels(appear){
   gLabel.style.display = showLabels ? "" : "none";
   if (!showLabels) return;
   const boxes = [], pins = [];          // taken by labels; taken by site markers
   const screen = (where) => {
-    let v;
-    if (where.at) v = vec(where.at[0], where.at[1]);
-    else {
-      const p = poses[where.plate];
-      v = plateTransform(PLATES[where.plate].home, p[0], p[1], p[2])(vec(where.lon, where.lat));
-    }
+    const v = MOTION.where(where, age);
     const c = toCamera(v);
     return [CX + c[1]*R, CY - c[2]*R, c[0]];
   };
@@ -580,15 +495,15 @@ function drawLabels(poses, appear){
 }
 
 /* ===================== highlights and pulses =====================
-   Places picked out by a comparison or a column. They are pinned to a
-   plate like sites, so they drift with it when the period changes.
+   Places picked out by a comparison or a column. They are pinned to the
+   ground like sites, so they drift with it when the period changes.
    A place with `only` set is drawn in that period alone.                */
 const PULSE_MS = 3300, PULSE_CYCLE = 1100;
 const globeFrame = document.querySelector(".globe-frame");
 const stackedMQ = window.matchMedia("(max-width:900px)");
 
 function periodIndex(id){ return PERIODS.findIndex(p => p.id === id); }
-function periodPhrase(p){ return p.ma === 0 ? "today" : "the " + p.name + ", " + p.ma + " Ma"; }
+function periodPhrase(p){ return p.ma === 0 ? "today" : p.ma < 0 ? "the future" : "the " + p.name + ", " + p.ma + " Ma"; }
 function cancelSeq(){ clearTimeout(seqTimer); seqTimer = null; }
 
 function clearHighlights(){
@@ -620,14 +535,12 @@ function fitLabels(){
   const size = Math.round(12 * Math.max(1, Math.min(1.9, 620 / w)));
   for (const h of highlights) h.label.setAttribute("font-size", size);
 }
-function drawHighlights(poses){
+function drawHighlights(){
   if (!highlights.length) return;
-  const age = performance.now() - pulseStart;
-  const live = age >= 0 && age < PULSE_MS;
+  const since = performance.now() - pulseStart;
+  const live = since >= 0 && since < PULSE_MS;
   for (const h of highlights){
-    const pl = h.place, p = poses[pl.plate];
-    const T = plateTransform(PLATES[pl.plate].home, p[0], p[1], p[2]);
-    const s = project(T(vec(pl.lon, pl.lat)));
+    const pl = h.place, s = project(MOTION.where(pl, age));
     const show = s[2] && (!pl.only || pl.only === PERIODS[idx].id);
     h.g.setAttribute("display", show ? "inline" : "none");
     if (!show) continue;
@@ -638,7 +551,7 @@ function drawHighlights(poses){
     h.waves.forEach((w, k) => {
       if (!live || !h.pulse){ w.setAttribute("opacity", 0); return; }
       if (reduced){ w.setAttribute("r", 14 + k*7); w.setAttribute("opacity", k ? .4 : .8); return; }
-      const t = (age / PULSE_CYCLE + k * .5) % 1;
+      const t = (since / PULSE_CYCLE + k * .5) % 1;
       w.setAttribute("r", (8 + 24*t).toFixed(1));
       w.setAttribute("opacity", ((1 - t) * .9).toFixed(2));
     });
@@ -648,21 +561,22 @@ function drawHighlights(poses){
 /* Switch to period pi if needed, turn the globe to face the given places
    and pulse them once the plates have arrived.                           */
 function showPlaces(pi, places){
-  const changed = pi !== idx;
-  if (changed) setPeriod(pi);
+  travel(PERIODS[pi].ma, places);
+}
+/* the same for any age, whichever period it falls in */
+function travel(to, places){
+  const pi = periodAt(to), changed = Math.abs(age - to) > .05;
+  if (pi !== idx) changePeriod(pi);
+  if (changed || tMix < 1) drift(to);
   const sum = [0, 0, 0];
   for (const pl of places){
-    const p = poseOf(pl.plate, pi);
-    const v = norm(plateTransform(PLATES[pl.plate].home, p[0], p[1], p[2])(vec(pl.lon, pl.lat)));
+    const v = MOTION.where(pl, to);
     sum[0] += v[0]; sum[1] += v[1]; sum[2] += v[2];
   }
-  const c = norm(sum);
-  const lon = Math.atan2(c[1], c[0]) / D;
-  const lat = Math.asin(Math.max(-1, Math.min(1, c[2]))) / D;
-  camFrom = [viewLon, viewLat]; camStart = performance.now();
-  camTarget = [lon, Math.max(-72, Math.min(72, lat))];
+  const [lon, lat] = lonLat(norm(sum));
+  sail(lon, Math.max(-72, Math.min(72, lat)), changed && !reduced);
   for (const h of highlights) h.pulse = places.indexOf(h.place) >= 0;
-  pulseStart = performance.now() + (reduced ? 0 : changed ? DRIFT_MS : CAM_MS * .8);
+  pulseStart = performance.now() + (reduced ? 0 : changed ? driftDur : CAM_MS * .8);
   hideHint();
 }
 function scrollToGlobe(){
@@ -769,7 +683,7 @@ if (canHover){
 }
 
 /* ===================== panel modes ===================== */
-const modeChips = { compare:document.getElementById("modeCompare"),
+const modeChips = { story:document.getElementById("modeStories"), compare:document.getElementById("modeCompare"),
                     layers:document.getElementById("modeLayers"),
                     animals:document.getElementById("modeAnimals") };
 function setMode(m){
@@ -781,19 +695,66 @@ function backButton(){ return '<button class="back">&larr; ' + esc(PERIODS[idx].
 function refreshMode(){
   const b = panel.querySelector(".back");
   if (b) b.innerHTML = "&larr; " + esc(PERIODS[idx].name);
+  if (mode === "story" && storyId && b) b.innerHTML = "&larr; All stories";
   if (mode === "layers"){ markCurrentLayers(); revealCurrentLayer(); }
   if (mode === "animals") renderAnimals();          // the list belongs to the period
 }
 function enterMode(m){
   stopPlay(); cancelSeq();
   if (mode === m){ renderPeriod(); return; }
-  if (m === "compare") renderCompare(); else if (m === "animals") renderAnimals(); else renderLayers(true);
+  if (m === "story") renderStories(); else if (m === "compare") renderCompare(); else if (m === "animals") renderAnimals(); else renderLayers(true);
   if (stackedMQ.matches && panel.scrollIntoView)
     panel.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block:"start" });
 }
+modeChips.story.addEventListener("click", () => enterMode("story"));
 modeChips.compare.addEventListener("click", () => enterMode("compare"));
 modeChips.layers.addEventListener("click", () => enterMode("layers"));
 modeChips.animals.addEventListener("click", () => enterMode("animals"));
+
+/* ---------- stories ---------- */
+let storyId = null;
+function renderStories(){
+  setMode("story"); selected = null; clearHighlights(); storyId = null;
+  panel.innerHTML =
+    '<div class="fade">' + backButton() +
+    '<p class="kicker">Stories</p>' +
+    '<h2 class="p-head">How moving ground shapes life</h2>' +
+    '<p class="p-body">Each story follows one thread across the periods and moves the globe to the moments it names. Every one ends with what is known and what is still argued over.</p>' +
+    '<ul class="sites stories">' + STORIES.map(s => '<li><button class="site-btn" data-id="' + s.id + '"><span class="pin"></span>' +
+      '<span><span class="st">' + esc(s.title) + '</span><br><span class="sd">' + esc(s.sub) + '</span></span></button></li>').join("") + '</ul></div>';
+  panel.querySelector(".back").addEventListener("click", renderPeriod);
+  panel.querySelectorAll(".site-btn").forEach(b => b.addEventListener("click", () => renderStory(b.dataset.id)));
+  panel.scrollTop = 0;
+}
+function stepWhen(a){ return a === 0 ? "Today" : a < 0 ? "In " + -a + " million years" : a + " million years ago"; }
+function renderStory(id, open){
+  const s = STORIES.find(x => x.id === id);
+  setMode("story"); selected = null; clearHighlights(); storyId = id;
+  const steps = s.extinctions ? EXTINCTIONS.map(x => ({ age:x.age, label:x.name, loss:x.loss, text:x.cause, places:x.places, sources:x.sources })) : s.steps;
+  panel.innerHTML =
+    '<div class="fade"><button class="back">&larr; All stories</button>' +
+    '<p class="kicker">Stories</p>' +
+    '<h2 class="p-head">' + esc(s.title) + '</h2><p class="p-sub">' + esc(s.sub) + '</p>' +
+    s.body.map(b => '<p class="p-body">' + gloss(b) + '</p>').join("") +
+    '<ol class="cmps steps">' + steps.map((t, i) => '<li class="cmp" data-i="' + i + '"><h3 class="cmp-t">' + esc(t.label) + '</h3>' +
+      (t.loss ? '<p class="an-size">' + esc(t.loss) + '</p>' : '') + '<p class="cmp-b">' + gloss(t.text) + '</p>' +
+      '<div class="cmp-act"><button class="chip go">Show on globe</button><span class="cmp-when">' + stepWhen(t.age) + '</span></div>' +
+      sourcesLine(t.sources) + '</li>').join("") + '</ol>' +
+    '<p class="sure"><b>How sure is this?</b> ' + esc(s.sure) + '</p>' +
+    (id === "temperature" ? climateTable() : "") + sourcesLine(s.sources) + readingList(s.sources) + '</div>';
+  panel.querySelector(".back").addEventListener("click", renderStories);
+  const items = panel.querySelectorAll(".steps .cmp");
+  const show = i => {
+    stopPlay(); cancelSeq();
+    items.forEach((li, k) => li.classList.toggle("active", k === i));
+    setHighlights(steps[i].places.map(p => Object.assign({}, p, { only:null })));
+    travel(steps[i].age, highlights.map(h => h.place));
+    scrollToGlobe();
+  };
+  items.forEach((li, i) => li.querySelector(".go").addEventListener("click", () => show(i)));
+  panel.scrollTop = 0;
+  if (open !== undefined){ show(open); if (items[open].scrollIntoView) items[open].scrollIntoView({ block:"nearest" }); }
+}
 
 /* ---------- look-alikes and relatives ---------- */
 function cmpSteps(c){
@@ -805,6 +766,11 @@ function cmpSteps(c){
     s.places.push(pl);
   }
   return steps;
+}
+function cmpTable(t){
+  return '<div class="cmp-table"><table><thead><tr><td></td>' + t.cols.map(c => '<th scope="col">' + esc(c) + '</th>').join("") +
+    '</tr></thead><tbody>' + t.rows.map(r => '<tr><th scope="row">' + esc(r[0]) + '</th>' +
+      r.slice(1).map(v => '<td>' + esc(v) + '</td>').join("") + '</tr>').join("") + '</tbody></table></div>';
 }
 function renderCompare(){
   setMode("compare"); selected = null; clearHighlights();
@@ -823,14 +789,14 @@ function renderCompare(){
         const when = steps.map(s => periodPhrase(PERIODS[periodIndex(s.pid)])).join(", then ");
         return '<li class="cmp" data-id="' + c.id + '">' +
           '<h4 class="cmp-t">' + esc(c.title) + '</h4>' +
-          '<p class="cmp-b">' + gloss(c.body) + '</p>' +
+          '<p class="cmp-b">' + gloss(c.body) + '</p>' + (c.table ? cmpTable(c.table) : "") +
           '<ul class="cmp-places">' + c.places.map((pl, i) =>
             '<li><button class="place" data-i="' + i + '"><span class="pin"></span>' + esc(pl.label) +
             (steps.length > 1 ? '<span class="pw"> · ' + esc(PERIODS[periodIndex(pl.period || c.period)].name) + '</span>' : '') +
             '</button></li>').join("") + '</ul>' +
           '<div class="cmp-act"><button class="chip go">Show on globe</button>' +
           '<span class="cmp-when">Shown in ' + esc(when).replace(/^today/, "the present") + '</span></div>' +
-          sourcesLine(c.sources) + '</li>';
+          sourcesLine(c.sources) + (c.table ? readingList(c.sources) : "") + '</li>';
       }).join("") + '</ul>'
     ).join("") + '</div>';
   panel.querySelector(".back").addEventListener("click", renderPeriod);
@@ -861,7 +827,7 @@ function showComparison(c, one){
     : cmpSteps(c).map(s => ({ pid:s.pid, places:s.places.map(pl => live[c.places.indexOf(pl)]) }));
   (function run(k){
     showPlaces(periodIndex(steps[k].pid), steps[k].places);
-    if (k + 1 < steps.length) seqTimer = setTimeout(() => run(k + 1), DRIFT_MS + PULSE_MS + 1200);
+    if (k + 1 < steps.length) seqTimer = setTimeout(() => run(k + 1), (reduced ? 0 : driftDur) + PULSE_MS + 1200);
   })(0);
   scrollToGlobe();
 }
@@ -916,7 +882,7 @@ function showAnimal(i){
   const a = ANIMALS[PERIODS[idx].id][i];
   activeAnimal = i;
   panel.querySelectorAll(".animal").forEach(li => li.classList.toggle("active", +li.dataset.i === i));
-  setHighlights([{ plate:a.plate, lon:a.lon, lat:a.lat, short:a.genus, only:null }]);
+  setHighlights([{ lon:a.lon, lat:a.lat, on:a.on, short:a.genus, only:null }]);
   showPlaces(idx, [highlights[0].place]);
   scrollToGlobe();
 }
@@ -1096,7 +1062,7 @@ function revealCurrentLayer(){
 }
 function showColumnPlace(pi){
   const c = COLUMNS[colIdx];
-  setHighlights([{ plate:c.plate, lon:c.lon, lat:c.lat, short:c.short, only:null }]);
+  setHighlights([{ lon:c.lon, lat:c.lat, short:c.short, only:null }]);
   showPlaces(pi, [highlights[0].place]);
 }
 
@@ -1157,32 +1123,169 @@ function renderLayers(locate){
   panel.scrollTop = 0;
 }
 window.addEventListener("resize", () => {
-  fitLabels();
+  fitLabels(); EARTH.resize(); buildClimate();
   const host = document.getElementById("colScroll");
   if (mode === "layers" && host && Math.abs(columnWidth(host) - colBuiltW) > 8) buildColumn();
 });
 
 /* ===================== period switching ===================== */
 function setPeriod(next, instant){
-  if (next === idx) return;
-  fromIdx = idx; idx = next; tMix = 0;
-  driftStart = performance.now();
-  driftDur = (reduced || instant) ? 1 : DRIFT_MS;
+  if (next === idx) return void goToPeriodAge();
+  changePeriod(next);
+  drift(PERIODS[next].ma, instant);
+  const p = PERIODS[idx];
+  if (p.view) sail(p.view[0], p.view[1], !instant);
+}
+/* the page around the globe changes with the period; what the globe itself shows follows `age` */
+function changePeriod(next){
+  fromIdx = idx; idx = next;
   const p = PERIODS[idx];
   document.documentElement.style.setProperty("--accent", p.accent);
-  document.getElementById("stampName").textContent = p.name;
-  document.getElementById("stampAge").textContent = p.ma === 0 ? "present" : p.ma + " Ma";
   document.querySelectorAll(".seg").forEach((b, i) =>
     b.setAttribute("aria-current", i === idx ? "true" : "false"));
   revealSeg();
   buildPeriod();
   if (mode === "compare" || mode === "layers" || mode === "animals"){ selected = null; refreshMode(); }
+  else if (mode === "story"){ selected = null; refreshMode(); }
   else renderPeriod();
-  if (p.view && !camTarget){
-    camFrom = [viewLon, viewLat]; camStart = performance.now();
-    camTarget = [p.view[0], p.view[1]];
-  }
 }
+let roadFrom = 0, roadTo = 0, trip = 0;
+function drift(to, instant){
+  ageFrom = age; ageTo = to; tMix = 0;
+  roadFrom = MOTION.travelled(ageFrom); roadTo = MOTION.travelled(to);
+  driftDur = reduced || instant ? 1 : Math.min(DRIFT_MAX, DRIFT_MS + DRIFT_DEG * Math.abs(roadTo - roadFrom));
+  const mine = ++trip, asked = performance.now();
+  driftStart = asked;
+  if (instant){ tMix = 1; age = to; showAge(); }
+  /* wait for the new painting, briefly, so that loading it does not catch the plates mid-way */
+  let gone = false;
+  const go = () => {
+    if (gone || mine !== trip) return;
+    gone = true;
+    pulseStart += performance.now() - asked;
+    driftStart = performance.now(); if (camWith === mine) camStart = driftStart;
+  };
+  const waiting = dress(to, driftDur * .85, go) && !reduced && !instant;
+  if (!waiting) gone = true;
+  else if (!gone){ driftStart = asked + 1e9; setTimeout(go, 1500); }
+}
+let camWith = 0;                                       // the trip that the camera is keeping time with
+function sail(lon, lat, along){                        // turn the globe, over the same time as the plates if they are moving too
+  camFrom = [viewLon, viewLat]; camTarget = [lon, lat];
+  camDur = along ? driftDur : CAM_MS; camStart = along ? driftStart : performance.now(); camWith = along ? trip : 0;
+}
+/* which painting the moving crust wears; the last 50 million years have none of their own and keep the Paleogene's */
+let worn = null;
+function dress(at, ms, ready){                          // returns whether there is a painting to wait for
+  const id = idx !== NOW ? PERIODS[idx].id : at > .5 ? PERIODS[NOW - 1].id : worn;
+  if (!id || id === worn) return false;
+  EARTH.wear(worn = id, ms, ready); return true;
+}
+/* with the globe at rest, get the periods on either side ready */
+function lookAhead(){
+  for (const i of [idx + 1, idx - 1]) if (PERIODS[i] && i !== NOW) EARTH.expect(PERIODS[i].id);
+}
+/* after the slider has been used, the globe may stand away from the date the places belong to */
+function goToPeriodAge(){
+  const to = PERIODS[idx].ma;
+  if (tMix < 1 ? ageTo === to : Math.abs(age - to) < .5) return false;
+  drift(to); return true;
+}
+
+/* ===================== the slider ===================== */
+const slider = document.getElementById("ageSlider");
+function ageText(a){
+  const n = Math.round(Math.abs(a));
+  return n < 1 ? "present" : a < 0 ? "+" + n + " million years" : n + " Ma";
+}
+/* the names of the time, for the stretch between the Paleogene and now that has no stop of its own */
+function eraName(a){ return idx !== NOW || a < 1 ? PERIODS[idx].name : a > 2.58 ? "Neogene" : "Quaternary"; }
+function showAge(){
+  document.getElementById("stampName").textContent = eraName(age);
+  document.getElementById("stampAge").textContent = ageText(age);
+  slider.value = 1000 * timeX(age);
+  const n = Math.round(Math.abs(age));
+  slider.setAttribute("aria-valuetext", n < 1 ? "present" : n + " million years " + (age < 0 ? "from now" : "ago"));
+  moveCursor();
+}
+function periodAt(a){
+  if (Math.abs(a) < 1) return NOW;
+  if (a < 0) return PERIODS.findIndex(p => p.ma < 0);
+  const i = PERIODS.findIndex(p => a > p.end);
+  return i < 0 ? NOW : i;
+}
+/* the slider and the chart share one scale: the past takes most of the width, the future the rest */
+const PAST_SHARE = .86;
+function timeX(a){ return a >= 0 ? PAST_SHARE * (1 - a / MOTION.oldest) : PAST_SHARE + (1 - PAST_SHARE) * a / MOTION.furthest; }
+function timeAge(x){ return x <= PAST_SHARE ? MOTION.oldest * (1 - x / PAST_SHARE) : MOTION.furthest * (x - PAST_SHARE) / (1 - PAST_SHARE); }
+function scrub(x){
+  stopPlay(); cancelSeq(); hideHint();
+  age = timeAge(Math.max(0, Math.min(1, x))); if (Math.abs(age) < 1.5) age = 0;
+  tMix = 1;
+  const i = periodAt(age);
+  if (i !== idx)changePeriod(i);
+  dress(age, 700); showAge();
+}
+slider.min = 0; slider.max = 1000; slider.step = "any";
+slider.addEventListener("input", () => scrub(slider.value / 1000));
+slider.addEventListener("keydown", e => {                 // a key press moves five million years
+  const by = { ArrowLeft:5, ArrowDown:5, ArrowRight:-5, ArrowUp:-5, PageDown:50, PageUp:-50 }[e.key];
+  if (!by) return;
+  e.preventDefault(); scrub(timeX(Math.max(MOTION.furthest, Math.min(MOTION.oldest, age + by))));
+});
+
+/* ===================== the temperature chart ===================== */
+const chart = document.getElementById("climate"), chartRead = document.getElementById("climateRead");
+const CH = 96, CT_LOW = 8, CT_HIGH = 46, CH_BASE = CH - 12;
+let chartW = 0;
+function buildClimate(){
+  const W = chartW = Math.max(240, Math.round(chart.clientWidth || 520));
+  const x = a => (timeX(a) * W).toFixed(1), y = t => (6 + (CT_HIGH - t) / (CT_HIGH - CT_LOW) * (CH_BASE - 6)).toFixed(1);
+  const mid = r => (r[0] + r[1]) / 2;
+  const line = CLIMATE.map((r, i) => (i ? "L" : "M") + x(mid(r)) + " " + y(r[3])).join("");
+  const band = CLIMATE.map((r, i) => (i ? "L" : "M") + x(mid(r)) + " " + y(r[4])).join("") +
+               CLIMATE.slice().reverse().map(r => "L" + x(mid(r)) + " " + y(r[2])).join("") + "Z";
+  const past = PERIODS.filter(p => p.end);
+  chart.innerHTML = '<svg width="' + W + '" height="' + CH + '" viewBox="0 0 ' + W + ' ' + CH + '" role="img" ' +
+    'aria-label="Average surface temperature of the Earth over the last 485 million years, between about 11 and 36 degrees Celsius. The figures are in the story Half a billion years of temperature.">' +
+    [10, 20, 30, 40].map(t => '<path class="cg" d="M0 ' + y(t) + 'H' + x(0) + '"/><text class="ct" x="2" y="' + (y(t) - 3) + '">' + t + '°C</text>').join("") +
+    '<path class="cband" d="' + band + '"/><path class="cline" d="' + line + '"/>' +
+    past.map((p, i) => { const a = x(i ? past[i - 1].end : MOTION.oldest), b = x(p.end);
+      return '<rect x="' + a + '" y="' + (CH_BASE + 4) + '" width="' + Math.max(1, b - a - 1).toFixed(1) + '" height="5" fill="' + p.colour + '"/>'; }).join("") +
+    '<rect x="' + x(23) + '" y="' + (CH_BASE + 4) + '" width="' + (x(0) - x(23)).toFixed(1) + '" height="5" fill="' + PERIODS[NOW].colour + '"/>' +
+    '<rect x="' + (+x(0) + 1) + '" y="' + (CH_BASE + 4) + '" width="' + (W - x(0) - 1).toFixed(1) + '" height="5" fill="' + PERIODS[PERIODS.length - 1].colour + '"/>' +
+    '<text class="ct" x="' + (+x(0) + 7) + '" y="' + y(26) + '">Future</text>' +
+    '<path class="ccur" id="chartCursor" d="M0 0V' + CH_BASE + '"/></svg>' +
+    EXTINCTIONS.map((e, i) => '<button class="ext" data-i="' + i + '" style="left:' + (timeX(e.age) * 100).toFixed(2) + '%" title="' + esc(e.name) + ': mass extinction" aria-label="Mass extinction, ' +
+      esc(e.name) + ', ' + e.age + ' million years ago"></button>').join("");
+  chart.querySelectorAll(".ext").forEach(b => b.addEventListener("click", ev => { ev.stopPropagation(); renderStory("extinctions", +b.dataset.i); }));
+  moveCursor();
+}
+function moveCursor(){
+  const c = document.getElementById("chartCursor");
+  if (c) c.setAttribute("transform", "translate(" + (timeX(age) * chartW).toFixed(1) + ",0)");
+  chartRead.innerHTML = readTemp(age) + ' <span class="ext-key"><i></i>Mass extinction</span>';
+}
+function readTemp(a){
+  const r = CLIMATE.find(q => a >= q[0] && a <= q[1]);
+  if (a < 0) return "<b>" + ageText(a) + "</b> The temperature record ends at the present.";
+  if (!r) return "<b>" + ageText(a) + "</b> The temperature record starts 485 million years ago.";
+  return "<b>" + (a < 1 ? "Present" : ageText(a)) + "</b> Average surface temperature about " + Math.round(r[3]) + "°C, likely between " + Math.round(r[2]) + " and " + Math.round(r[4]) + ". " + sourcesInline([568]);
+}
+function sourcesInline(list){ return '<span class="src">Source: ' + sourceLinks(list) + '</span>'; }
+function climateTable(){
+  return '<details class="reading"><summary>See the figures</summary><div class="cmp-table"><table><thead><tr><th scope="col">Million years ago</th><th scope="col">Average</th><th scope="col">Likely range</th></tr></thead><tbody>' +
+    CLIMATE.map(r => '<tr><th scope="row">' + r[1] + ' to ' + r[0] + '</th><td>' + r[3] + '°C</td><td>' + r[2] + ' to ' + r[4] + '°C</td></tr>').join("") + '</tbody></table></div></details>';
+}
+let charting = false;
+const chartAt = e => { const b = chart.getBoundingClientRect(); return (e.clientX - b.left) / (b.width || 1); };
+chart.addEventListener("pointerdown", e => { if (e.target.closest(".ext")) return; charting = true; chart.setPointerCapture(e.pointerId); scrub(chartAt(e)); });
+chart.addEventListener("pointermove", e => {
+  if (charting) scrub(chartAt(e));
+  else if (e.pointerType === "mouse") chartRead.innerHTML = readTemp(timeAge(Math.max(0, Math.min(1, chartAt(e)))));
+});
+chart.addEventListener("pointerleave", () => { if (!charting) moveCursor(); });
+for (const t of ["pointerup", "pointercancel"]) chart.addEventListener(t, () => { charting = false; });
 
 /* ===================== timeline ribbon ===================== */
 const ribbon = document.getElementById("ribbon");
@@ -1192,7 +1295,7 @@ PERIODS.forEach((p, i) => {
   b.setAttribute("aria-current", i === idx ? "true" : "false");
   b.innerHTML = '<span class="bar" style="background:' + p.colour + '"></span>' +
                 '<span class="lab">' + p.name +
-                '<span class="ma">' + (p.ma === 0 ? "now" : p.ma + " Ma") + '</span></span>';
+                '<span class="ma">' + (p.ma === 0 ? "now" : p.ma < 0 ? "in " + -p.ma + " Myr" : p.ma + " Ma") + '</span></span>';
   b.addEventListener("click", () => { stopPlay(); cancelSeq(); setPeriod(i); });
   ribbon.appendChild(b);
 });
@@ -1225,7 +1328,7 @@ playBtn.addEventListener("click", () => {
 document.querySelectorAll("[data-view]").forEach(b => {
   b.addEventListener("click", () => {
     const v = b.dataset.view.split(",").map(Number);
-    camFrom = [viewLon, viewLat]; camStart = performance.now(); camTarget = v;
+    sail(v[0], v[1]);
     hideHint();
   });
 });
@@ -1236,7 +1339,9 @@ function toggle(id, get, set){
 toggle("togIce",  () => showIce,  v => showIce = v);
 toggle("togGrid", () => showGrid, v => showGrid = v);
 toggle("togLabels", () => showLabels, v => showLabels = v);
-toggle("togTerrain", () => showTerrain, v => { showTerrain = v; buildTerrain(); });
+toggle("togTerrain", () => showTerrain, v => { showTerrain = v; buildKey(); });
+toggle("togBounds", () => showBounds, v => { showBounds = v; renderTodayKey(); });
+todayCtl.querySelectorAll("[data-map]").forEach(b => b.addEventListener("click", () => setTodayView(b.dataset.map)));
 toggle("togSpin", () => spinning, v => spinning = v);
 document.getElementById("togSpin").setAttribute("aria-pressed", spinning);
 
@@ -1324,8 +1429,6 @@ dlg.addEventListener("click", e => { if (e.target === dlg) dlg.close(); });
 
 /* ===================== go ===================== */
 document.documentElement.style.setProperty("--accent", PERIODS[idx].accent);
-document.getElementById("stampName").textContent = PERIODS[idx].name;
-document.getElementById("stampAge").textContent = "present";
 /* static prose outside the panels, marked once at startup */
 document.querySelectorAll("[data-gloss]").forEach(n => { n.innerHTML = gloss(n.textContent.trim()); });
 document.querySelectorAll("[data-src]").forEach(n => {
@@ -1333,7 +1436,12 @@ document.querySelectorAll("[data-src]").forEach(n => {
 });
 glossSeen.clear();
 
+viewLon = PERIODS[idx].view[0]; viewLat = PERIODS[idx].view[1];
 fitLabels();
 buildPeriod();
 renderPeriod();
+buildClimate();
+showAge();
+setTodayView(todayView);
 requestAnimationFrame(frame);
+setTimeout(lookAhead, 2500);

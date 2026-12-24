@@ -95,7 +95,8 @@ body::before{
   border-radius:var(--radius);
   overflow:hidden;
 }
-#globe{display:block; width:100%; height:auto; touch-action:none; cursor:grab;}
+#earth{position:absolute; pointer-events:none;}
+#globe{position:relative; display:block; width:100%; height:auto; touch-action:none; cursor:grab;}
 #globe.dragging{cursor:grabbing;}
 #globe:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
 
@@ -297,6 +298,45 @@ body::before{
   .seg .lab{align-self:stretch; padding:7px 5px 8px;}
   .seg[aria-current="true"] .bar{width:100%; height:13px;}
 }
+
+/* ---------- the slider and the temperature chart ---------- */
+/* chart and slider share one scale, so the chart is inset by half the slider's thumb */
+.time{margin-top:10px; --thumb:16px;}
+.climate{position:relative; margin:0 calc(var(--thumb) / 2); height:96px; cursor:pointer; touch-action:pan-y;}
+.climate svg{display:block; width:100%;}
+.climate .cg{stroke:var(--line); stroke-width:1; fill:none; opacity:.7;}
+.climate .ct{fill:var(--text-faint); font-size:10px; font-family:var(--ui);}
+.climate .cband{fill:#E0A35C; fill-opacity:.2;}
+.climate .cline{fill:none; stroke:#E8AE68; stroke-width:2; stroke-linejoin:round;}
+.climate .ccur{stroke:var(--text); stroke-width:1.2; fill:none;}
+.climate .ext{
+  position:absolute; top:-3px; width:26px; height:100%; margin-left:-13px; padding:0; border:0; background:none; cursor:pointer;
+}
+.climate .ext::before{content:""; position:absolute; left:12.5px; top:12px; bottom:13px; border-left:1px dashed #EDF2F5; opacity:.45;}
+.climate .ext::after, .ext-key i{
+  content:""; position:absolute; left:8px; top:2px; width:10px; height:10px; transform:rotate(45deg);
+  background:#EDF2F5; border:2px solid var(--void);
+}
+.climate .ext:hover::before, .climate .ext:focus-visible::before{opacity:1;}
+.climate .ext:focus-visible{outline:2px solid var(--accent); outline-offset:-2px;}
+.time input[type=range]{
+  -webkit-appearance:none; appearance:none; display:block; width:100%; height:26px; margin:0; background:none; cursor:pointer;
+}
+.time input[type=range]::-webkit-slider-runnable-track{height:4px; border-radius:2px; background:var(--line);}
+.time input[type=range]::-moz-range-track{height:4px; border-radius:2px; background:var(--line);}
+.time input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none; width:var(--thumb); height:var(--thumb); margin-top:-6px; border-radius:50%; background:var(--accent); border:2px solid var(--void);
+}
+.time input[type=range]::-moz-range-thumb{box-sizing:border-box; width:var(--thumb); height:var(--thumb); border-radius:50%; background:var(--accent); border:2px solid var(--void);}
+.time input[type=range]:focus-visible{outline:2px solid var(--accent); outline-offset:1px; border-radius:var(--radius);}
+.climate-read{margin:0; min-height:3em; font-size:12px; color:var(--text-dim); font-variant-numeric:tabular-nums;}
+.climate-read b{color:var(--text); font-weight:500;}
+.climate-read .src{display:inline; margin:0; padding:0; border:0; font-size:inherit;}
+.ext-key{white-space:nowrap; margin-left:6px;}
+.ext-key i{position:relative; display:inline-block; left:auto; top:auto; width:8px; height:8px; border-width:0; margin-right:6px;}
+.steps{list-style:none;}
+.stories .pin{background:var(--accent);}
+.sure{font-size:13.5px; color:#C4D2DC; border-left:2px solid var(--accent); padding-left:12px; margin:16px 0;}
 
 /* ---------- about ---------- */
 dialog.about{
@@ -523,3 +563,26 @@ a.chip{text-decoration:none; display:inline-block;}
 @media (prefers-reduced-motion: reduce){
   *{animation-duration:.001ms !important; transition-duration:.001ms !important;}
 }
+
+/* ---------- today: maps, regions, figures and reading ---------- */
+.map-note{font-size:12.5px; line-height:1.45; color:var(--text-dim); margin:8px 0 1px;}
+.map-note b{font-weight:500; color:var(--text);}
+.map-note a{color:var(--text-dim); text-decoration:none; border-bottom:1px solid var(--line);}
+.map-note a:hover{color:var(--text); border-bottom-color:var(--accent);}
+.chip:disabled{opacity:.4; cursor:default;}
+.region{font:inherit; font-size:14px; font-weight:500; margin:18px 0 2px; color:var(--text);}
+.cmp-table{overflow-x:auto; margin:0 0 12px;}
+.cmp-table table{table-layout:fixed; width:100%; border-collapse:collapse; font-size:13px; line-height:1.4;}
+.cmp-table th, .cmp-table td{text-align:left; vertical-align:top; padding:6px 10px 6px 0; border-bottom:1px solid var(--line-soft); font-weight:400;}
+.cmp-table thead th{color:var(--text); font-weight:500;}
+.cmp-table tbody th{color:var(--text-faint); font-size:12.5px;}
+.cmp-table thead td{width:24%;}
+.cmp-table td{color:#C4D2DC;}
+.reading{margin:10px 0 0; font-size:12.5px;}
+.reading summary{cursor:pointer; color:var(--text-dim);}
+.reading summary:hover{color:var(--text);}
+.reading summary:focus-visible{outline:2px solid var(--accent); outline-offset:2px;}
+.reading ul{margin:8px 0 0; padding:0; list-style:none; line-height:1.5; color:var(--text-dim);}
+.reading li{padding:6px 0; border-top:1px solid var(--line-soft); overflow-wrap:anywhere;}
+.reading a{color:var(--text); text-decoration-color:var(--text-faint); text-underline-offset:3px;}
+.ctl-c[hidden]{display:none;}
